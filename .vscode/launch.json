@@ -1,0 +1,13 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Pastal Varyant C",
+      "type": "debugpy",
+      "request": "launch",
+      "program": "${workspaceFolder}/assyst_marker_prototype.py",
+      "cwd": "${workspaceFolder}",
+      "console": "integratedTerminal"
+    }
+  ]
+}
