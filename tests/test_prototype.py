@@ -8,6 +8,9 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 from xml.etree import ElementTree
 from zipfile import ZipFile
+from pastal.sources.dpe import load_dpe_source
+from pastal.sources.dxf_rul import load_dxf_rul
+from pastal.workspace.inventory import restore_reference_selection, restore_source_selection
 from assyst_marker_prototype import (
     ROTATIONS, DpeStyleJob, MarkerApp, Placement, SearchControl, StylePart, build_style_pieces, can_place,
     card_group_marks, card_inventory, card_slot, compound_search, inventory_key, rebuild_inventory,
@@ -20,7 +23,7 @@ from assyst_marker_prototype import (
     polygons_overlap, rotated_copy, save_svg, simple_contour, snap_drop, unfold_piece,
 )
 
-BASE = Path(__file__).resolve().parent / "sample_data"
+BASE = Path(__file__).resolve().parent.parent / "sample_data"
 
 class PrototypeTests(unittest.TestCase):
     @classmethod
@@ -45,6 +48,67 @@ class PrototypeTests(unittest.TestCase):
         self.assertEqual(self.rul.sizes, list(range(36, 51)))
         self.assertEqual(len(self.rul.rules), 337)
         self.assertEqual(set(self.rul.rules), self.labels)
+
+    def test_dxf_rul_loader_accepts_pair_and_rejects_wrong_piece_size(self):
+        loaded = load_dxf_rul(BASE / "DENEME.DXF", BASE / "DENEME.RUL")
+        self.assertEqual(len(loaded.pieces), 12)
+        self.assertEqual(loaded.labels, set(loaded.rul.rules))
+        self.assertTrue(all(not piece.guides for piece in loaded.pieces))
+        with TemporaryDirectory() as temp:
+            source = (BASE / "DENEME.DXF").read_text(encoding="utf-8")
+            changed = Path(temp) / "wrong-size.dxf"
+            changed.write_text(source.replace("Size: 40", "Size: 41", 1), encoding="utf-8")
+            with self.assertRaisesRegex(ParseError, "numune bedeniyle uyuşmuyor"):
+                load_dxf_rul(changed, BASE / "DENEME.RUL")
+
+    def test_reloading_source_preserves_only_same_dxf_choices(self):
+        previous = [replace(piece) for piece in self.pieces]
+        previous[1].normal, previous[1].mirror_x, previous[1].rotation = 2, 1, "90"
+        same, selected = restore_source_selection(
+            load_dxf_rul(BASE / "DENEME.DXF", BASE / "DENEME.RUL").pieces,
+            previous, {1}, True)
+        self.assertEqual(selected, {1})
+        self.assertEqual((*same[1].counts, same[1].rotation), (2, 1, 0, "90"))
+        different, selected = restore_source_selection(
+            load_dxf_rul(BASE / "DENEME.DXF", BASE / "DENEME.RUL").pieces,
+            previous, {1}, False)
+        self.assertEqual(selected, set())
+        self.assertEqual((*different[1].counts, different[1].rotation), (1, 0, 0, "Yok"))
+
+    def test_dpe_loader_keeps_style_and_preview_fallback(self):
+        source = BASE / "assyst-19.dpe"
+        styled = load_dpe_source(source)
+        self.assertTrue(styled.jobs)
+        self.assertIsNone(styled.marker)
+        with patch("pastal.sources.dpe.load_dpe_style_jobs", side_effect=ParseError("stil yok")):
+            preview = load_dpe_source(source)
+        self.assertEqual(preview.jobs, {})
+        self.assertEqual(len(preview.marker.pieces), 19)
+
+    def test_reference_defaults_apply_only_without_existing_selection(self):
+        settings = {(self.pieces[0].block_name, self.pieces[0].size): (2, 1, 0, "90")}
+        pieces, selected = restore_reference_selection(self.pieces, set(), settings)
+        self.assertEqual(selected, {0})
+        self.assertEqual((*pieces[0].counts, pieces[0].rotation), (2, 1, 0, "90"))
+        untouched = [replace(piece) for piece in self.source_pieces]
+        _, selected = restore_reference_selection(untouched, {1}, settings)
+        self.assertEqual(selected, {1})
+        self.assertEqual(untouched[0].counts, (1, 0, 0))
+
+    def test_failed_dxf_rul_load_keeps_current_ui_source(self):
+        app = MarkerApp.__new__(MarkerApp)
+        app.dxf_path, app.rul_path = BASE / "DENEME.DXF", BASE / "DENEME.RUL"
+        app.pieces = self.pieces
+        app.rul = self.rul
+        app.file_status = Mock()
+        with patch("pastal.ui.source_dialogs.load_dxf_rul", side_effect=ParseError("uyumsuz")), \
+             patch("pastal.ui.source_dialogs.messagebox.showerror") as show_error:
+            app.load_sources(show_errors=True, dxf_path=Path("other.dxf"), rul_path=Path("other.rul"))
+        self.assertEqual(app.dxf_path, BASE / "DENEME.DXF")
+        self.assertEqual(app.rul_path, BASE / "DENEME.RUL")
+        self.assertIs(app.pieces, self.pieces)
+        self.assertIs(app.rul, self.rul)
+        show_error.assert_called_once()
 
     def test_sample_size_deltas_are_zero(self):
         idx = self.rul.sizes.index(self.rul.sample_size)
@@ -586,6 +650,7 @@ class PrototypeTests(unittest.TestCase):
         control.publish(shorter)
         self.assertIs(control.best[0], shorter)
         self.assertEqual(MarkerApp.clock_text(3600), "60:00")
+        self.assertEqual(MarkerApp.clock_text(0.05), "00:01")
 
     def test_drop_over_piece_snaps_to_nearest_tested_edge_with_gap(self):
         piece = replace(self.pieces[0], vertices=[(0, 0), (20, 0), (20, 10), (0, 10)])

@@ -1,0 +1,208 @@
+from __future__ import annotations
+
+import math
+from collections import Counter
+from pathlib import Path
+from pastal.geometry.polygons import polygon_area, simple_contour
+from pastal.models import ParseError, Piece
+
+
+def _entity_dict(entity: dict) -> dict[str, str]:
+    # This DXF sample uses one occurrence of the relevant group codes per entity.
+    out: dict[str, str] = {}
+    for code, value in entity["pairs"]:
+        out[code] = value.strip()
+    return out
+
+
+def _read_dxf_entities(path: Path) -> list[dict]:
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError as exc:
+        raise ParseError(f"DXF dosyası okunamadı: {exc}") from exc
+    if len(lines) % 2:
+        raise ParseError("DXF grup kodu/değer satır sayısı çift değil; dosya yapısı beklenenden farklı.")
+    entities: list[dict] = []
+    current = None
+    for i in range(0, len(lines), 2):
+        code = lines[i].strip()
+        value = lines[i + 1].rstrip("\r\n")
+        if code == "0":
+            if current is not None:
+                entities.append(current)
+            current = {"type": value.strip(), "pairs": []}
+        elif current is not None:
+            current["pairs"].append((code, value))
+    if current is not None:
+        entities.append(current)
+    return entities
+
+
+def _extract_polyline(block_entities: list[dict], start_index: int) -> tuple[list[tuple[float, float]], int, bool, bool]:
+    header = _entity_dict(block_entities[start_index])
+    flags = int(header.get("70", "0") or 0)
+    vertices: list[tuple[float, float]] = []
+    has_bulge = False
+    for ent in block_entities[start_index + 1:]:
+        if ent["type"] == "SEQEND":
+            break
+        if ent["type"] != "VERTEX":
+            raise ParseError("POLYLINE dizisinde SEQEND veya VERTEX bekleniyordu.")
+        d = _entity_dict(ent)
+        try:
+            x = float(d["10"])
+            y = float(d["20"])
+        except (KeyError, ValueError) as exc:
+            raise ParseError("DXF içinde koordinatı eksik bir VERTEX bulundu.") from exc
+        if not math.isfinite(x) or not math.isfinite(y):
+            raise ParseError("DXF kontur koordinatları sonlu olmalı.")
+        vertices.append((x, y))
+        if "42" in d and float(d["42"]) != 0:
+            has_bulge = True
+    else:
+        raise ParseError("POLYLINE için SEQEND bulunamadı.")
+    closed_by_duplicate = len(vertices) >= 2 and math.dist(vertices[0], vertices[-1]) <= 0.02
+    closed_by_flag = bool(flags & 1)
+    return vertices, flags, (closed_by_duplicate or closed_by_flag), has_bulge
+
+
+def parse_dxf(path: Path) -> tuple[list[Piece], set[int], dict]:
+    entities = _read_dxf_entities(path)
+    blocks: list[dict] = []
+    current = None
+    for ent in entities:
+        if ent["type"] == "BLOCK":
+            d = _entity_dict(ent)
+            current = {"name": d.get("2", "(isimsiz)"), "entities": []}
+        elif ent["type"] == "ENDBLK":
+            if current is not None:
+                blocks.append(current)
+                current = None
+        elif current is not None:
+            current["entities"].append(ent)
+
+    pieces: list[Piece] = []
+    all_label_ids: set[int] = set()
+    diagnostics = {
+        "block_count": len(blocks),
+        "polyline_count": sum(1 for e in entities if e["type"] == "POLYLINE"),
+        "entity_types": Counter(e["type"] for e in entities),
+        "layer1_contours": 0,
+        "closed_layer1_contours": 0,
+        "bulged_layer1_contours": 0,
+        "all_vertices": 0,
+        "mapped_outer_vertices": 0,
+        "unmapped_outer_vertices": 0,
+        "line_layers": Counter(_entity_dict(e).get("8", "0") for e in entities if e["type"] == "LINE"),
+    }
+
+    for block in blocks:
+        be = block["entities"]
+        meta: dict[str, str] = {}
+        labels: set[int] = set()
+        label_coords: set[tuple[float, float]] = set()
+        for ent in be:
+            if ent["type"] == "TEXT":
+                d = _entity_dict(ent)
+                text = d.get("1", "")
+                for key in ("Piece Name:", "Size:", "Quantity:"):
+                    if text.startswith(key):
+                        meta[key[:-1]] = text.split(":", 1)[1].strip()
+                if text.startswith("#-"):
+                    try:
+                        label = int(text[1:])
+                        labels.add(label)
+                        all_label_ids.add(label)
+                        label_coords.add((round(float(d["10"]), 2), round(float(d["20"]), 2)))
+                    except (ValueError, KeyError):
+                        pass
+
+        layer1_candidates = []
+        for idx, ent in enumerate(be):
+            if ent["type"] != "POLYLINE":
+                continue
+            d = _entity_dict(ent)
+            layer = d.get("8", "0")
+            if layer == "1":
+                vertices, flags, closed, has_bulge = _extract_polyline(be, idx)
+                layer1_candidates.append((vertices, flags, closed, has_bulge))
+
+        if not layer1_candidates:
+            raise ParseError(f"{block['name']} bloğunda layer 1 konturu bulunamadı.")
+        if len(layer1_candidates) != 1:
+            raise ParseError(f"{block['name']} bloğunda {len(layer1_candidates)} adet layer 1 konturu var; seçim kuralı belirsiz.")
+        vertices, flags, closed, has_bulge = layer1_candidates[0]
+        diagnostics["layer1_contours"] += 1
+        if closed:
+            diagnostics["closed_layer1_contours"] += 1
+        if has_bulge:
+            diagnostics["bulged_layer1_contours"] += 1
+        if not closed:
+            raise ParseError(f"{block['name']} layer 1 konturu kapalı değil; yerleştirme durduruldu.")
+        if flags & ~129:
+            raise ParseError(f"{block['name']} layer 1 konturu basit bir 2B POLYLINE değil.")
+        if has_bulge:
+            raise ParseError(f"{block['name']} layer 1 konturunda DXF bulge/yay verisi var; bu sürüm bunu henüz işleyemiyor.")
+        if len(vertices) >= 2 and math.dist(vertices[0], vertices[-1]) <= 0.02:
+            vertices = vertices[:-1]
+        diagnostics["all_vertices"] += len(vertices)
+        for vx, vy in vertices:
+            if (round(vx, 2), round(vy, 2)) in label_coords:
+                diagnostics["mapped_outer_vertices"] += 1
+            else:
+                diagnostics["unmapped_outer_vertices"] += 1
+        if len(vertices) < 3 or polygon_area(vertices) < 0.01 or not simple_contour(vertices):
+            raise ParseError(f"{block['name']} konturu geçerli bir alan oluşturmuyor.")
+
+        try:
+            size = int(float(meta.get("Size", "40")))
+            dxf_qty = int(float(meta.get("Quantity", "1")))
+        except ValueError as exc:
+            raise ParseError(f"{block['name']} beden/adet metaverisi sayısal değil.") from exc
+        if dxf_qty < 0:
+            raise ParseError(f"{block['name']} parça adedi negatif olamaz.")
+        name = meta.get("Piece Name", block["name"])
+        grainlines = []
+        guides = []
+        inner_paths = []
+        drill_points = []
+        markings = []
+        for index, ent in enumerate(be):
+            data = _entity_dict(ent)
+            layer = data.get("8", "").lstrip("0")
+            entity_type = ent["type"]
+            if layer == "11" and entity_type == "POLYLINE":
+                points, flags, closed, bulged = _extract_polyline(be, index)
+                if bulged or flags & ~129:
+                    raise ParseError(f"{block['name']}: Katman 11 eğrisi desteklenmiyor.")
+                if len(points) >= 2:
+                    inner_paths.append(tuple(points + ([points[0]] if closed and points[0] != points[-1] else [])))
+            if layer == "13" and entity_type == "POINT":
+                point = float(data["10"]), float(data["20"])
+                if not all(map(math.isfinite, point)):
+                    raise ParseError(f"{block['name']}: Katman 13 delme koordinatı geçersiz.")
+                drill_points.append(point)
+            if layer == "15" and entity_type == "TEXT":
+                x, y = float(data["10"]), float(data["20"])
+                height, angle = float(data.get("40", "3")), float(data.get("50", "0"))
+                if not all(map(math.isfinite, (x, y, height, angle))) or height <= 0:
+                    raise ParseError(f"{block['name']}: Katman 15 yazı geometrisi geçersiz.")
+                markings.append((data.get("1", ""), (x, y), height, angle))
+            if entity_type != "LINE" or layer not in {"6", "7", "11"}:
+                continue
+            segment = tuple((float(data[x]), float(data[y]))
+                            for x, y in (("10", "20"), ("11", "21")))
+            if not all(math.isfinite(v) for point in segment for v in point):
+                raise ParseError(f"{block['name']} geçersiz çizgi koordinatı içeriyor.")
+            {"6": guides, "7": grainlines, "11": inner_paths}[layer].append(segment)
+        grainline = grainlines[0] if len(grainlines) == 1 else None
+        piece = Piece(
+            block_name=block["name"], name=name, size=size, dxf_quantity=dxf_qty,
+            vertices=vertices, layer="1", polyline_flags=flags, label_ids=labels,
+            grainline=grainline, guides=tuple(guides),
+            inner_paths=tuple(inner_paths), drill_points=tuple(drill_points), markings=tuple(markings),
+        )
+        pieces.append(piece)
+
+    # In this sample, all 337 RUL rule IDs are represented by DXF text labels.
+    return pieces, all_label_ids, diagnostics
