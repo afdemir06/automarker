@@ -1,4 +1,5 @@
 from __future__ import annotations
+from pathlib import Path
 
 import math
 import re
@@ -6,21 +7,23 @@ from collections import Counter
 from dataclasses import replace
 from pastal.config import PALETTE, ROTATIONS
 from pastal.geometry.collisions import can_place
-from pastal.models import Placement
+from pastal.models import Piece, Placement
+
+LEGACY_NO_ROTATION_STEP = "\u0059\u006f\u006b"  # Rotation-step token in earlier SVG exports.
 
 
-def read_reference(path, pieces):
+def read_reference(path: Path, pieces: list[Piece]) -> tuple[float, list[tuple[Placement, str | None]]]:
     from xml.etree import ElementTree
 
     root = ElementTree.parse(path).getroot()
     if root.tag != "{http://www.w3.org/2000/svg}svg":
-        raise ValueError("Prototipten kaydedilmiş bir SVG seçin.")
+        raise ValueError("Select an SVG saved by this prototype.")
     width_value = root.get("height", "")
     if not width_value.endswith("mm"):
-        raise ValueError("SVG kumaş eni mm cinsinden olmalı.")
+        raise ValueError("SVG fabric width must be in millimetres.")
     width = float(width_value[:-2])
     if not math.isfinite(width) or width <= 0:
-        raise ValueError("SVG kumaş eni geçersiz.")
+        raise ValueError("SVG fabric width is invalid.")
     by_label = {}
     for piece in pieces:
         key = (piece.name, str(piece.size))
@@ -34,38 +37,40 @@ def read_reference(path, pieces):
         polygon = group.find("{*}polygon")
         match = re.fullmatch(r"(.+) / (\S+) · ([SXY])\d+ · (-?\d+)°", title)
         if match is None or polygon is None:
-            raise ValueError("SVG içindeki kalıp kimliği veya konturu eksik.")
+            raise ValueError("A piece identifier or contour is missing from the SVG.")
         name, size, kind, angle_text = match.groups()
         piece = by_label.get((name, size))
         if piece is None:
-            raise ValueError(f"{name} / {size}: DXF içinde tek bir eşleşme bulunamadı.")
+            raise ValueError(f"{name} / {size}: A unique match was not found in the DXF.")
         points = [tuple(map(float, token.split(","))) for token in polygon.get("points", "").split()]
         if not points or any(len(point) != 2 or not all(map(math.isfinite, point)) for point in points):
-            raise ValueError(f"{name}: SVG konturu geçersiz.")
+            raise ValueError(f"{name}: The SVG contour is invalid.")
         angle = int(angle_text) % 360
         if angle % 45:
-            raise ValueError(f"{name}: SVG açısı desteklenen dönüş adımlarına uymuyor.")
+            raise ValueError(f"{name}: The SVG angle does not match an allowed rotation step.")
         placement = Placement(piece, len(rows) + 1, min(x for x, _ in points),
                               width - max(y for _, y in points), kind, angle)
         if len(points) != len(placement.contour) or any(
             math.dist(actual, (x, width - y)) > 0.002
             for actual, (x, y) in zip(placement.contour, points)
         ):
-            raise ValueError(f"{name}: SVG konturu yüklü DXF ile eşleşmiyor.")
+            raise ValueError(f"{name}: The SVG contour does not match the loaded DXF.")
         step = group.get("data-rotation-step")
+        if step == LEGACY_NO_ROTATION_STEP:
+            step = "None"
         if step is not None and (step not in ROTATIONS or angle not in {v % 360 for v in ROTATIONS[step]}):
-            raise ValueError(f"{name}: SVG dönüş izni geçersiz.")
+            raise ValueError(f"{name}: The SVG rotation permission is invalid.")
         rows.append((placement, step))
     if not rows or len(rows) > 2000:
-        raise ValueError("SVG içinde 1–2.000 kalıp olmalı.")
+        raise ValueError("The SVG must contain 1 to 2,000 pieces.")
     expected = [placement for placement, _ in rows]
     end = max(pl.x + pl.shape.width for pl in expected)
     if any(not can_place(pl, expected, end, width, 0) for pl in expected):
-        raise ValueError("Örnek SVG çakışma veya kumaş sınırı ihlali içeriyor.")
+        raise ValueError("The reference SVG contains a collision or fabric-boundary violation.")
     return width, rows
 
 
-def example_settings(rows):
+def example_settings(rows: list[tuple[Placement, str | None]]) -> dict[tuple[str, int | str], tuple[int, int, int, str]]:
     settings = {}
     for placement, step in rows:
         key = (placement.piece.block_name, placement.piece.size)
@@ -82,7 +87,8 @@ def example_settings(rows):
     }
 
 
-def matching_reference(rows, pieces, length, width, gap):
+def matching_reference(rows: list[tuple[Placement, str | None]], pieces: list[Piece],
+                       length: float, width: float, gap: float) -> list[Placement] | None:
     selected = {(piece.block_name, piece.size): piece for piece in pieces if any(piece.counts)}
     counts = Counter()
     placements = []

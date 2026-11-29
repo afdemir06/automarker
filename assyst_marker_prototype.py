@@ -33,5 +33,5 @@ if __name__ == "__main__":
     except Exception:
         traceback.print_exc()
         if sys.stdout.isatty():
-            input("Çıkmak için Enter...")
+            input("Press Enter to exit...")
         raise

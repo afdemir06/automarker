@@ -3,10 +3,10 @@ from __future__ import annotations
 import math
 from dataclasses import replace
 from pastal.geometry.collisions import can_place
-from pastal.models import Placement
+from pastal.models import Piece, Placement
 
 
-def snap_drop(candidate, placements, length, width, gap):
+def snap_drop(candidate: Placement, placements: list[Placement], length: float, width: float, gap: float) -> Placement | None:
     max_x = length - candidate.shape.width
     max_y = width - candidate.shape.height
     if min(max_x, max_y) < -1e-8:
@@ -38,7 +38,7 @@ def snap_drop(candidate, placements, length, width, gap):
     return None
 
 
-def find_copy_position(piece, kind, placements, length, width, gap):
+def find_copy_position(piece: Piece, kind: str, placements: list[Placement], length: float, width: float, gap: float) -> Placement | None:
     number = max((pl.instance_no for pl in placements), default=0) + 1
     candidate = Placement(piece, number, 0, 0, kind)
     w, h = candidate.shape.width, candidate.shape.height

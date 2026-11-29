@@ -1,11 +1,14 @@
 from __future__ import annotations
+from pathlib import Path
 
 from pastal.geometry.collisions import placement_label
 from pastal.geometry.transforms import ink_angle
+from pastal.models import Layout
 from pastal.visuals import size_colors, size_dividers
 
 
-def save_svg(layout, path, gap=None, colors=None, links=()):
+def save_svg(layout: Layout, path: Path, gap: float | None=None, colors: dict[str, str] | None=None,
+             links: list[frozenset[int]] | tuple[frozenset[int], ...]=()) -> None:
     from xml.etree.ElementTree import Element, SubElement, ElementTree
 
     length, width = layout.used_length, layout.fabric_width

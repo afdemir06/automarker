@@ -1,6 +1,6 @@
 # Geliştirme durumu
 
-Bu kayıt, 22 Kasım 2026 tarihinde diskteki çalışma ağacına göre güncellenmiştir. Durum değiştikçe aynı görevde bu dosya güncellenmelidir; öneriler gerçekleşmiş özellik sayılmaz.
+Bu kayıt, 29 Kasım 2026 tarihinde diskteki çalışma ağacına göre güncellenmiştir. Durum değiştikçe aynı görevde bu dosya güncellenmelidir; öneriler gerçekleşmiş özellik sayılmaz.
 
 ## Uygulanmış işlevler
 
@@ -10,15 +10,17 @@ Bu kayıt, 22 Kasım 2026 tarihinde diskteki çalışma ağacına göre güncell
 - Kalıp kartında kopya başına sütun, S/X/Y adedi, izinli dönüş açıları, elle ekleme/taşıma/döndürme/geri gönderme, bağımsız bağlı gruplar ve kilitler.
 - Başlangıç yerleşimi, süreli bağımsız ve gruplu arama, geçerli iyileşen adayların ilerleme penceresinde gösterilmesi.
 - Uyumlu örnek SVG'nin referans olarak okunması; yerleşimin görsel SVG olarak kaydedilmesi; PLT dosyasının komut ve koordinat özetinin gösterilmesi.
-- Komut satırında `--check` ve `--dpe-style`; Windows başlatma betiği ve VS Code çalıştırma ayarı.
+- Komut satırında `--check` ve `--dpe-style`; `py -3` kullanılabilir değilse `python` komutuna geçen Windows başlatma betiği ve VS Code çalıştırma ayarı.
+- Python fonksiyonlarının parametre ve dönüş türleri kodda belirtilmiştir. Arayüz etiketleri, hata iletileri ve kod içi seçenek değerleri İngilizcedir; kaynak dosyalardaki örnek adlar ve bu adları eşleştiren kaynak değerleri korunmuştur. Önceki SVG çıktılarındaki dönmeme değeri referans okuyucuda kabul edilir.
 
 ## Doğrulama kaydı
 
 | Kontrol | Bu incelemedeki sonuç | Sınır |
 | --- | --- | --- |
-| `python -m unittest discover -s tests -q` | 51 test geçti. | Örnek dosyalar ve kodla tanımlanmış durumlar kapsamındadır. |
+| `python -m unittest discover -s tests -q` | 52 test geçti. | Örnek dosyalar ve kodla tanımlanmış durumlar kapsamındadır. |
 | `python -m tools.check_gui` | `Tk 9.0.4: GUI OK`. | Otomatik GUI etkileşimi; gerçek kullanıcı ve görsel kabul testi değildir. |
 | `python assyst_marker_prototype.py --check` | 12 DXF parçası, 337 RUL kuralı, 17 kopyalı çakışmasız düzen. | 313 dış köşenin 297'si eşleşti, 16'sı eşleşmedi. |
+| `run_windows.bat --check` | Aynı öz denetim bu cihazda `python` geri dönüşüyle geçti. | Hedef Windows cihazda ayrıca doğrulanmadı. |
 
 ## Doğrulama bekleyenler
 

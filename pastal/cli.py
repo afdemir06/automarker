@@ -8,18 +8,18 @@ from pastal.sources.dpe import read_dpe_styles
 from pastal.ui.app import MarkerApp
 
 
-def main():
+def main() -> None:
     if len(sys.argv) > 1 and sys.argv[1] == "--dpe-style":
         if len(sys.argv) != 3:
-            raise SystemExit('Kullanım: run_windows.bat --dpe-style "dosya.dpe"')
+            raise SystemExit('Usage: run_windows.bat --dpe-style "file.dpe"')
         for style, parts in read_dpe_styles(Path(sys.argv[2])).items():
             print(f"\n{style}")
-            print(f"{'Kalıp':<30} {'S':>3} {'X':>3} {'Y':>3} {'Toplam':>6}")
+            print(f"{'Piece':<30} {'S':>3} {'X':>3} {'Y':>3} {'Total':>6}")
             for part in parts:
                 s, x, y = part.counts
                 print(f"{part.name:<30} {s:>3} {x:>3} {y:>3} {s + x + y:>6}")
             s, x, y = map(sum, zip(*(part.counts for part in parts)))
-            print(f"{'TOPLAM':<30} {s:>3} {x:>3} {y:>3} {s + x + y:>6}")
+            print(f"{'TOTAL':<30} {s:>3} {x:>3} {y:>3} {s + x + y:>6}")
         return
     if len(sys.argv) > 1 and sys.argv[1] == "--check":
         base = Path(__file__).resolve().parent.parent / "sample_data"

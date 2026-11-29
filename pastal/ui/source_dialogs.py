@@ -12,7 +12,8 @@ from pastal.svg.reference import example_settings, read_reference
 
 
 class SourceDialogsMixin:
-    def load_sources(self, show_errors=False, dxf_path=None, rul_path=None):
+    def load_sources(self, show_errors: bool=False, dxf_path: Path | None=None,
+                     rul_path: Path | None=None) -> None:
         dxf_path = self.dxf_path if dxf_path is None else dxf_path
         rul_path = self.rul_path if rul_path is None else rul_path
         try:
@@ -22,9 +23,9 @@ class SourceDialogsMixin:
                 dxf_path == getattr(self, "loaded_dxf_path", None))
         except Exception as exc:
             if not self.pieces:
-                self.file_status.config(text="Dosya yükleme hatası")
+                self.file_status.config(text="File loading error")
             if show_errors:
-                messagebox.showerror("Dosya okuma hatası", str(exc))
+                messagebox.showerror("File reading error", str(exc))
             return
         self.dxf_path, self.rul_path = dxf_path, rul_path
         self.loaded_dxf_path = dxf_path
@@ -40,18 +41,18 @@ class SourceDialogsMixin:
         self.update_validation()
         self.file_status.config(text=f"DXF: {dxf_path.name}  |  RUL: {rul_path.name}")
 
-    def choose_sources(self):
-        dxf = filedialog.askopenfilename(title="Assyst DXF dosyasını seç", filetypes=[("DXF", "*.dxf *.DXF")])
+    def choose_sources(self) -> None:
+        dxf = filedialog.askopenfilename(title="Select Assyst DXF file", filetypes=[("DXF", "*.dxf *.DXF")])
         if not dxf:
             return
-        rul = filedialog.askopenfilename(title="Eşleşen RUL dosyasını seç", initialdir=str(Path(dxf).parent),
+        rul = filedialog.askopenfilename(title="Select matching RUL file", initialdir=str(Path(dxf).parent),
                                          filetypes=[("RUL", "*.rul *.RUL")])
         if not rul:
             return
         self.load_sources(show_errors=True, dxf_path=Path(dxf), rul_path=Path(rul))
 
-    def choose_dpe(self):
-        path = filedialog.askopenfilename(title="Assyst DPE arşivini seç",
+    def choose_dpe(self) -> None:
+        path = filedialog.askopenfilename(title="Select Assyst DPE archive",
                                           initialdir=str(self.base_dir / "sample_data"),
                                           filetypes=[("Assyst DPE", "*.dpe *.DPE")], parent=self.root)
         if not path:
@@ -60,7 +61,7 @@ class SourceDialogsMixin:
         try:
             loaded = load_dpe_source(source)
         except (OSError, ParseError) as exc:
-            messagebox.showerror("DPE okunamadı", str(exc), parent=self.root)
+            messagebox.showerror("DPE could not be read", str(exc), parent=self.root)
             return
         jobs, marker = loaded.jobs, loaded.marker
         self.clear_layouts()
@@ -77,36 +78,36 @@ class SourceDialogsMixin:
         self.file_status.config(text=f"DPE: {source.name}")
         self.reference_status.config(text="")
         if jobs:
-            description = f"{len(jobs)} Assyst stili doğrulandı.\nKalıpları seç… penceresinde stil ve asortiyi belirleyin."
+            description = f"{len(jobs)} Assyst styles verified.\nChoose a style and size ratio in Select pieces…"
         else:
-            description = (f"Assyst layY · {len(marker.pieces)} kontur\n"
-                           f"Kaynak en {marker.width:g} mm\n"
-                           f"Kaynak boy {marker.length:.3f} mm · %{marker.efficiency:.3f}\n"
-                           "Stil eşleştirmesi doğrulanamadı. Konturları tek tek seçebilirsiniz.")
+            description = (f"Assyst layY · {len(marker.pieces)} contours\n"
+                           f"Source width {marker.width:g} mm\n"
+                           f"Source length {marker.length:.3f} mm · {marker.efficiency:.3f}%\n"
+                           "Style matching could not be verified. You can select contours individually.")
         self.validation_label.config(text=description)
         self.draw_cards()
         self.draw_workspace()
 
-    def inspect_plt(self):
-        path = filedialog.askopenfilename(title="PLT çizici dosyasını seç", initialdir=str(self.plt_path.parent), filetypes=[("PLT", "*.plt *.PLT"), ("Tüm dosyalar", "*.*")])
+    def inspect_plt(self) -> None:
+        path = filedialog.askopenfilename(title="Select PLT plotter file", initialdir=str(self.plt_path.parent), filetypes=[("PLT", "*.plt *.PLT"), ("All files", "*.*")])
         if not path:
             return
         try:
             info = parse_plt_summary(Path(path))
             cmds = ", ".join(f"{k}:{v}" for k, v in info["commands"].most_common())
             messagebox.showinfo(
-                "PLT dosyası incelemesi",
-                f"Dosya: {Path(path).name}\nBoyut: {info['bytes']:,} bayt\n"
-                f"PU/PD koordinat çifti: {info['points']:,}\nKoordinat sınırları: {info['extent']}\n"
-                f"Komutlar: {cmds}\n\nPLT çizici komut çıktısıdır; bu prototipte kalıp geometrisinin ana kaynağı olarak kullanılmaz."
+                "PLT file inspection",
+                f"File: {Path(path).name}\nSize: {info['bytes']:,} bytes\n"
+                f"PU/PD coordinate pairs: {info['points']:,}\nCoordinate bounds: {info['extent']}\n"
+                f"Commands: {cmds}\n\nPLT is plotter command output; this prototype does not use it as the primary source of piece geometry."
             )
         except Exception as exc:
-            messagebox.showerror("PLT okunamadı", str(exc))
+            messagebox.showerror("PLT could not be read", str(exc))
 
-    def choose_reference(self):
+    def choose_reference(self) -> None:
         from xml.etree.ElementTree import ParseError as SvgError
 
-        path = filedialog.askopenfilename(title="Örnek pastal SVG dosyasını seç",
+        path = filedialog.askopenfilename(title="Select reference marker SVG",
                                           initialdir=str(self.base_dir / "sample_data"),
                                           filetypes=[("SVG", "*.svg")], parent=self.root)
         if not path:
@@ -116,7 +117,7 @@ class SourceDialogsMixin:
             width, rows = reference
             settings = example_settings(rows)
         except (OSError, ValueError, SvgError) as exc:
-            messagebox.showerror("Örnek SVG okunamadı", str(exc), parent=self.root)
+            messagebox.showerror("Reference SVG could not be read", str(exc), parent=self.root)
             return
         needs_cards = not self.included_rows
         self.pieces, self.included_rows = restore_reference_selection(
@@ -124,4 +125,4 @@ class SourceDialogsMixin:
         self.reference = reference
         if needs_cards:
             self.draw_cards()
-        self.reference_status.config(text=f"Örnek: {Path(path).name} · {len(rows)} kalıp · {width:g} mm en")
+        self.reference_status.config(text=f"Reference: {Path(path).name} · {len(rows)} pieces · {width:g} mm wide")

@@ -1,4 +1,6 @@
 from __future__ import annotations
+from collections.abc import Iterable, Iterator, Sequence
+from typing import TypeAlias
 
 import math
 from dataclasses import dataclass
@@ -10,9 +12,9 @@ from pastal.placement.validation import validate_job
 
 
 STRATEGIES = {
-    "Alan": lambda piece: -piece.area,
-    "Yükseklik": lambda piece: -piece.height,
-    "Genişlik": lambda piece: -piece.width,
+    "Area": lambda piece: -piece.area,
+    "Height": lambda piece: -piece.height,
+    "Width": lambda piece: -piece.width,
 }
 
 
@@ -24,15 +26,20 @@ class GroupOption:
     width: float
     height: float
 
+CopySpec: TypeAlias = tuple[str, int, int]
+Band: TypeAlias = tuple[float, float, float, float]
+Unit: TypeAlias = tuple[Piece, list[CopySpec], list[GroupOption]]
+PlanEntry: TypeAlias = tuple[Unit, float, float, GroupOption]
 
-def group_options(piece, copies, gap, angles):
+
+def group_options(piece: Piece, copies: Sequence[CopySpec], gap: float,
+                  angles: Iterable[int]) -> Iterator[GroupOption]:
     for angle in angles:
         shape = RotatedContour(piece, angle)
         step_x, step_y = shape.width + gap, shape.height + gap
         coordinates = [(column * step_x, row * step_y) for _, column, row in copies]
         xs, ys = zip(*coordinates)
-        yield GroupOption(shape, min(xs), min(ys),
-                          max(xs) - min(xs) + shape.width, max(ys) - min(ys) + shape.height)
+        yield GroupOption(shape, min(xs), min(ys), max(xs) - min(xs) + shape.width, max(ys) - min(ys) + shape.height)
 
 
 def create_layout(pieces: list[Piece], fabric_width: float, gap: float) -> Layout:
@@ -49,7 +56,7 @@ def create_layout(pieces: list[Piece], fabric_width: float, gap: float) -> Layou
             fitting = [option for option in options if option.height <= fabric_width + 1e-8]
             if not fitting:
                 needed = min(option.height for option in options)
-                raise ValueError(f"{piece.name} / {piece.size}: İzinli açılarda en az {needed:.2f} mm kumaş eni gerekiyor.")
+                raise ValueError(f"{piece.name} / {piece.size}: Allowed angles require at least {needed:.2f} mm of fabric width.")
             units.extend([(piece, copies, fitting)] * repetitions)
 
     # Compare multiple orderings and placement scores, including the zero-rotation baseline.
@@ -66,7 +73,7 @@ def create_layout(pieces: list[Piece], fabric_width: float, gap: float) -> Layou
 
     length, plan, name = best
     if not math.isfinite(length):
-        raise ValueError("Yerleşim koordinatları desteklenen sayısal aralığı aşıyor.")
+        raise ValueError("Layout coordinates exceed the supported numeric range.")
     if count <= 40:
         tightened_length, tightened_plan = tighten_plan(plan, fabric_width, gap)
         if tightened_length < length - 1e-8:
@@ -81,7 +88,8 @@ def create_layout(pieces: list[Piece], fabric_width: float, gap: float) -> Layou
                   total_area / (fabric_width * length), find_collisions(placements))
 
 
-def place_group(piece, copies, x, y, option, gap, start=0):
+def place_group(piece: Piece, copies: Sequence[CopySpec], x: float, y: float,
+                option: GroupOption, gap: float, start: int=0) -> list[Placement]:
     step_x, step_y = option.shape.width + gap, option.shape.height + gap
     return [
         Placement(piece, start + index, x + (column * step_x - option.offset_x),
@@ -90,7 +98,7 @@ def place_group(piece, copies, x, y, option, gap, start=0):
     ]
 
 
-def contour_bands(placement):
+def contour_bands(placement: Placement) -> Iterator[tuple[float, float, float, float]]:
     # Each rectangle encloses the part of the contour in one horizontal band.
     contour = placement.contour
     polygon_edges = edges(contour)
@@ -106,7 +114,7 @@ def contour_bands(placement):
             yield min(xs), max(xs), bottom, top
 
 
-def first_clear_x(bands, fixed_bands, y, gap):
+def first_clear_x(bands: Sequence[Band], fixed_bands: Sequence[Band], y: float, gap: float) -> float:
     blocked = sorted(
         (fixed_left - right - gap, fixed_right - left + gap)
         for left, right, bottom, top in bands
@@ -122,7 +130,8 @@ def first_clear_x(bands, fixed_bands, y, gap):
     return x
 
 
-def search_contour_layout(units, best_plan, best_length, fabric_width, gap):
+def search_contour_layout(units: list[Unit], best_plan: list[PlanEntry], best_length: float,
+                          fabric_width: float, gap: float) -> tuple[float, list[PlanEntry]]:
     # Keep the previous solution as a fallback. Search both fabric axes and
     # cache each local contour envelope for reuse at different coordinates.
     y_steps = 8 if len(units) <= 24 else 4
@@ -134,7 +143,7 @@ def search_contour_layout(units, best_plan, best_length, fabric_width, gap):
         orders.append(sorted(units, key=lambda unit: -next(group_options(unit[0], unit[1], gap, (0,))).height))
         orders.append(list(reversed(orders[0])))
     attempts = [(order, False) for order in orders]
-    if any(unit[0].rotation != "Yok" for unit in units):
+    if any(unit[0].rotation != "None" for unit in units):
         attempts += [(order, True) for order in orders]
     for order, fixed_angles in attempts:
         cache = {}
@@ -184,7 +193,7 @@ def search_contour_layout(units, best_plan, best_length, fabric_width, gap):
     return best_length, best_plan
 
 
-def tighten_plan(plan, fabric_width, gap):
+def tighten_plan(plan: list[PlanEntry], fabric_width: float, gap: float) -> tuple[float, list[PlanEntry]]:
     # Try every permitted angle at the existing Y origins. Conservative band
     # bounds allow interlocking silhouettes while protecting the configured gap.
     fixed_bands = []
@@ -207,7 +216,8 @@ def tighten_plan(plan, fabric_width, gap):
     return length, tightened
 
 
-def pack_columns(units, fabric_width, gap, mode):
+def pack_columns(units: list[Unit], fabric_width: float, gap: float,
+                 mode: str) -> tuple[float, list[PlanEntry]] | None:
     plan = []
     x = y = column_width = 0.0
     for unit in units:

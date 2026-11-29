@@ -17,11 +17,11 @@ def polygon_area(points: list[tuple[float, float]]) -> float:
     return abs(_polygon_signed_area(points))
 
 
-def _orientation(a, b, c) -> float:
+def _orientation(a: tuple[float, float], b: tuple[float, float], c: tuple[float, float]) -> float:
     return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
 
 
-def _proper_segments_cross(a, b, c, d, eps=1e-9) -> bool:
+def _proper_segments_cross(a: tuple[float, float], b: tuple[float, float], c: tuple[float, float], d: tuple[float, float], eps: float=1e-9) -> bool:
     o1 = _orientation(a, b, c)
     o2 = _orientation(a, b, d)
     o3 = _orientation(c, d, a)
@@ -29,15 +29,15 @@ def _proper_segments_cross(a, b, c, d, eps=1e-9) -> bool:
     return ((o1 > eps and o2 < -eps) or (o1 < -eps and o2 > eps)) and ((o3 > eps and o4 < -eps) or (o3 < -eps and o4 > eps))
 
 
-def edges(poly):
+def edges(poly: list[tuple[float, float]]) -> list[tuple[tuple[float, float], tuple[float, float]]]:
     return list(zip(poly, poly[1:] + poly[:1]))
 
 
-def simple_contour(poly):
+def simple_contour(poly: list[tuple[float, float]]) -> bool:
     if len(set(poly)) != len(poly):
         return False
 
-    def on_segment(a, b, p):
+    def on_segment(a: tuple[float, float], b: tuple[float, float], p: tuple[float, float]) -> bool:
         return abs(_orientation(a, b, p)) <= 1e-9 and all(
             min(start, end) <= coord <= max(start, end)
             for start, end, coord in zip(a, b, p)
@@ -59,7 +59,7 @@ def simple_contour(poly):
     return True
 
 
-def polygons_overlap(a, b):
+def polygons_overlap(a: tuple[float, float], b: tuple[float, float]) -> bool:
     # Positive-area intersection only. Edge contact is allowed.
     tolerance = 1e-8
     for ax, bx in zip(zip(*a), zip(*b)):
@@ -71,7 +71,7 @@ def polygons_overlap(a, b):
         return True
 
     # With no proper crossing, interior interval ordering is constant between vertex levels.
-    def intervals(poly_edges, y):
+    def intervals(poly_edges: list[tuple[tuple[float, float], tuple[float, float]]], y: float) -> list[tuple[float, float]]:
         crossings = sorted(
             x1 + (x2 - x1) * (y - y1) / (y2 - y1)
             for (x1, y1), (x2, y2) in poly_edges if (y1 > y) != (y2 > y)
@@ -87,7 +87,7 @@ def polygons_overlap(a, b):
     )
 
 
-def point_segment_distance(point, a, b):
+def point_segment_distance(point: tuple[float, float], a: tuple[float, float], b: tuple[float, float]) -> float:
     dx, dy = b[0] - a[0], b[1] - a[1]
     squared = dx * dx + dy * dy
     if not squared:

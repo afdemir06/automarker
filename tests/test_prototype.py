@@ -1,3 +1,4 @@
+from typing import Any
 import math
 import unittest
 from collections import Counter
@@ -27,14 +28,14 @@ BASE = Path(__file__).resolve().parent.parent / "sample_data"
 
 class PrototypeTests(unittest.TestCase):
     @classmethod
-    def setUpClass(cls):
+    def setUpClass(cls) -> None:
         cls.source_pieces, cls.labels, cls.diag = parse_dxf(BASE / "DENEME.DXF")
         cls.rul = parse_rul(BASE / "DENEME.RUL")
 
-    def setUp(self):
+    def setUp(self) -> None:
         self.pieces = [replace(piece) for piece in self.source_pieces]
 
-    def test_piece_and_block_counts(self):
+    def test_piece_and_block_counts(self) -> None:
         self.assertEqual(len(self.pieces), 12)
         self.assertEqual(self.diag["block_count"], 12)
         self.assertEqual(self.diag["layer1_contours"], 12)
@@ -43,13 +44,13 @@ class PrototypeTests(unittest.TestCase):
         self.assertEqual(self.diag["mapped_outer_vertices"], 297)
         self.assertEqual(self.diag["unmapped_outer_vertices"], 16)
 
-    def test_rul_metadata_and_rules(self):
+    def test_rul_metadata_and_rules(self) -> None:
         self.assertEqual(self.rul.sample_size, 40)
         self.assertEqual(self.rul.sizes, list(range(36, 51)))
         self.assertEqual(len(self.rul.rules), 337)
         self.assertEqual(set(self.rul.rules), self.labels)
 
-    def test_dxf_rul_loader_accepts_pair_and_rejects_wrong_piece_size(self):
+    def test_dxf_rul_loader_accepts_pair_and_rejects_wrong_piece_size(self) -> None:
         loaded = load_dxf_rul(BASE / "DENEME.DXF", BASE / "DENEME.RUL")
         self.assertEqual(len(loaded.pieces), 12)
         self.assertEqual(loaded.labels, set(loaded.rul.rules))
@@ -58,10 +59,10 @@ class PrototypeTests(unittest.TestCase):
             source = (BASE / "DENEME.DXF").read_text(encoding="utf-8")
             changed = Path(temp) / "wrong-size.dxf"
             changed.write_text(source.replace("Size: 40", "Size: 41", 1), encoding="utf-8")
-            with self.assertRaisesRegex(ParseError, "numune bedeniyle uyuşmuyor"):
+            with self.assertRaisesRegex(ParseError, "do not match the RUL sample size"):
                 load_dxf_rul(changed, BASE / "DENEME.RUL")
 
-    def test_reloading_source_preserves_only_same_dxf_choices(self):
+    def test_reloading_source_preserves_only_same_dxf_choices(self) -> None:
         previous = [replace(piece) for piece in self.pieces]
         previous[1].normal, previous[1].mirror_x, previous[1].rotation = 2, 1, "90"
         same, selected = restore_source_selection(
@@ -73,19 +74,19 @@ class PrototypeTests(unittest.TestCase):
             load_dxf_rul(BASE / "DENEME.DXF", BASE / "DENEME.RUL").pieces,
             previous, {1}, False)
         self.assertEqual(selected, set())
-        self.assertEqual((*different[1].counts, different[1].rotation), (1, 0, 0, "Yok"))
+        self.assertEqual((*different[1].counts, different[1].rotation), (1, 0, 0, "None"))
 
-    def test_dpe_loader_keeps_style_and_preview_fallback(self):
+    def test_dpe_loader_keeps_style_and_preview_fallback(self) -> None:
         source = BASE / "assyst-19.dpe"
         styled = load_dpe_source(source)
         self.assertTrue(styled.jobs)
         self.assertIsNone(styled.marker)
-        with patch("pastal.sources.dpe.load_dpe_style_jobs", side_effect=ParseError("stil yok")):
+        with patch("pastal.sources.dpe.load_dpe_style_jobs", side_effect=ParseError("no style")):
             preview = load_dpe_source(source)
         self.assertEqual(preview.jobs, {})
         self.assertEqual(len(preview.marker.pieces), 19)
 
-    def test_reference_defaults_apply_only_without_existing_selection(self):
+    def test_reference_defaults_apply_only_without_existing_selection(self) -> None:
         settings = {(self.pieces[0].block_name, self.pieces[0].size): (2, 1, 0, "90")}
         pieces, selected = restore_reference_selection(self.pieces, set(), settings)
         self.assertEqual(selected, {0})
@@ -95,13 +96,13 @@ class PrototypeTests(unittest.TestCase):
         self.assertEqual(selected, {1})
         self.assertEqual(untouched[0].counts, (1, 0, 0))
 
-    def test_failed_dxf_rul_load_keeps_current_ui_source(self):
+    def test_failed_dxf_rul_load_keeps_current_ui_source(self) -> None:
         app = MarkerApp.__new__(MarkerApp)
         app.dxf_path, app.rul_path = BASE / "DENEME.DXF", BASE / "DENEME.RUL"
         app.pieces = self.pieces
         app.rul = self.rul
         app.file_status = Mock()
-        with patch("pastal.ui.source_dialogs.load_dxf_rul", side_effect=ParseError("uyumsuz")), \
+        with patch("pastal.ui.source_dialogs.load_dxf_rul", side_effect=ParseError("mismatch")), \
              patch("pastal.ui.source_dialogs.messagebox.showerror") as show_error:
             app.load_sources(show_errors=True, dxf_path=Path("other.dxf"), rul_path=Path("other.rul"))
         self.assertEqual(app.dxf_path, BASE / "DENEME.DXF")
@@ -110,40 +111,40 @@ class PrototypeTests(unittest.TestCase):
         self.assertIs(app.rul, self.rul)
         show_error.assert_called_once()
 
-    def test_sample_size_deltas_are_zero(self):
+    def test_sample_size_deltas_are_zero(self) -> None:
         idx = self.rul.sizes.index(self.rul.sample_size)
         self.assertTrue(all(abs(v[2*idx]) < 1e-8 and abs(v[2*idx+1]) < 1e-8 for v in self.rul.rules.values()))
 
-    def test_user_piece_quantities_do_not_inherit_dxf_quantity(self):
+    def test_user_piece_quantities_do_not_inherit_dxf_quantity(self) -> None:
         self.assertTrue(all(p.dxf_quantity == 1 for p in self.pieces))
         other_quantity = replace(self.pieces[0], dxf_quantity=99)
         self.assertEqual(other_quantity.counts, (1, 0, 0))
 
-    def test_geometry_is_nonzero(self):
+    def test_geometry_is_nonzero(self) -> None:
         self.assertTrue(all(p.area > 0 for p in self.pieces))
         self.assertTrue(all(p.width > 0 and p.height > 0 for p in self.pieces))
 
-    def test_baseline_layout_has_no_collisions(self):
+    def test_baseline_layout_has_no_collisions(self) -> None:
         layout = create_layout(self.pieces, 1500.0, 5.0)
         self.assertEqual(len(layout.placements), 12)
         self.assertEqual(layout.collisions, [])
         self.assertGreater(layout.used_length, 0)
         self.assertGreater(layout.utilization, 0)
 
-    def test_plt_is_plotter_output(self):
+    def test_plt_is_plotter_output(self) -> None:
         info = parse_plt_summary(BASE / "WSTPRT_SS-E5B5_IMLT_147.plt")
         self.assertGreater(info["points"], 0)
         self.assertIn("PU", info["commands"])
         self.assertIn("PD", info["commands"])
 
-    def test_polygon_overlap(self):
+    def test_polygon_overlap(self) -> None:
         a = [(0,0),(10,0),(10,10),(0,10)]
         b = [(5,5),(15,5),(15,15),(5,15)]
         c = [(11,0),(20,0),(20,10),(11,10)]
         self.assertTrue(polygons_overlap(a,b))
         self.assertFalse(polygons_overlap(a,c))
 
-    def test_count_matrix(self):
+    def test_count_matrix(self) -> None:
         piece = self.pieces[0]
         for counts in ((0, 1, 0), (0, 0, 2), (0, 1, 1),
                        (1, 0, 0), (1, 1, 0), (1, 0, 1), (1, 1, 1),
@@ -156,23 +157,23 @@ class PrototypeTests(unittest.TestCase):
                 self.assertEqual(tuple(actual[k] for k in "SXY"), counts)
                 self.assertEqual(piece.counts, counts)
 
-    def test_zero_row_is_excluded_without_grainline_validation(self):
+    def test_zero_row_is_excluded_without_grainline_validation(self) -> None:
         excluded = replace(self.pieces[0], normal=0, grainline=None)
         included = self.pieces[1]
         layout = create_layout([excluded, included], 1500, 5)
         self.assertEqual([pl.piece for pl in layout.placements], [included])
-        with self.assertRaisesRegex(ValueError, "Yerleştirilecek kalıp yok"):
+        with self.assertRaisesRegex(ValueError, "There are no pieces to place"):
             create_layout([excluded], 1500, 5)
 
-    def test_rotation_permissions_and_transformed_grainline(self):
+    def test_rotation_permissions_and_transformed_grainline(self) -> None:
         for step in (45, 90, 180):
             self.assertEqual({angle % 360 for angle in ROTATIONS[str(step)]},
                              set(range(0, 360, step)))
-        self.assertEqual(ROTATIONS["Yok"], (0,))
+        self.assertEqual(ROTATIONS["None"], (0,))
         source = self.pieces[0]
         for mode, angles in ROTATIONS.items():
             piece = replace(source, rotation=mode, normal=2, mirror_x=2, mirror_y=2)
-            baseline = create_layout([replace(piece, rotation="Yok")], 1500, 5)
+            baseline = create_layout([replace(piece, rotation="None")], 1500, 5)
             layout = create_layout([piece], 1500, 5)
             self.assertLessEqual(layout.used_length, baseline.used_length + 1e-8)
             self.assertFalse(layout.collisions)
@@ -188,7 +189,7 @@ class PrototypeTests(unittest.TestCase):
                 self.assertAlmostEqual((by - ay) / (bx - ax), expected)
             self.assertAlmostEqual(polygon_area(pl.contour), source.area)
 
-    def test_180_can_improve_contour_packing(self):
+    def test_180_can_improve_contour_packing(self) -> None:
         triangle = replace(self.pieces[0], normal=2, vertices=[(0, 0), (10, 0), (0, 10)],
                            grainline=((0, 1), (5, 1)))
         baseline = create_layout([triangle], 10, 0)
@@ -197,7 +198,7 @@ class PrototypeTests(unittest.TestCase):
         self.assertEqual({pl.angle for pl in rotated.placements}, {0, 180})
         self.assertFalse(rotated.collisions)
 
-    def test_90_can_enable_fit(self):
+    def test_90_can_enable_fit(self) -> None:
         piece = replace(self.pieces[0], vertices=[(0, 0), (10, 0), (10, 20), (0, 20)],
                         grainline=((1, 3), (5, 3)))
         with self.assertRaises(ValueError):
@@ -205,7 +206,7 @@ class PrototypeTests(unittest.TestCase):
         layout = create_layout([replace(piece, rotation="90")], 10, 0)
         self.assertIn(layout.placements[0].angle, (90, -90))
 
-    def test_intermediate_angle_is_rejected_even_if_it_would_fit(self):
+    def test_intermediate_angle_is_rejected_even_if_it_would_fit(self) -> None:
         for sign in (-1, 1):
             angle = math.radians(sign * 31)
             vertices = [(x * math.cos(angle) - y * math.sin(angle),
@@ -213,10 +214,10 @@ class PrototypeTests(unittest.TestCase):
                         for x, y in ((0, 0), (20, 0), (20, 3), (0, 3))]
             piece = replace(self.pieces[0], vertices=vertices, grainline=((0, 1), (5, 1)),
                             rotation="45")
-            with self.assertRaisesRegex(ValueError, "İzinli açılarda"):
+            with self.assertRaisesRegex(ValueError, "Allowed angles require"):
                 create_layout([piece], 3.1, 0)
 
-    def test_sample_search_shortens_marker_without_relaxing_angle_limits(self):
+    def test_sample_search_shortens_marker_without_relaxing_angle_limits(self) -> None:
         piece = self.pieces[0]
         piece.normal = piece.mirror_x = piece.mirror_y = 2
         piece.rotation = "90"
@@ -231,7 +232,7 @@ class PrototypeTests(unittest.TestCase):
                 self.assertLessEqual(y, 1500 + 1e-8)
                 self.assertLessEqual(x, layout.used_length + 1e-8)
 
-    def test_bulk_edit_keeps_selection_and_applies_only_requested_field(self):
+    def test_bulk_edit_keeps_selection_and_applies_only_requested_field(self) -> None:
         app = MarkerApp.__new__(MarkerApp)
         app.pieces = self.pieces
         app.draft = [replace(piece) for piece in self.pieces]
@@ -247,11 +248,11 @@ class PrototypeTests(unittest.TestCase):
         app.bulk_value = Mock()
         self.assertEqual(app.select_all_pieces(), "break")
         app.piece_tree.selection_set.assert_called_once_with(rows)
-        app.bulk_field.get.return_value = "Dönüş adımı"
+        app.bulk_field.get.return_value = "Rotation step"
         app.bulk_value.get.return_value = "180"
         app.apply_bulk_edit()
         self.assertTrue(all(p.rotation == "180" and p.counts == (1, 0, 0) for p in app.draft))
-        self.assertTrue(all(p.rotation == "Yok" for p in app.pieces))
+        self.assertTrue(all(p.rotation == "None" for p in app.pieces))
         app.piece_tree.selection.return_value = ("0", "1")
         app.bulk_field.get.return_value = "X"
         app.bulk_value.get.return_value = "2"
@@ -263,24 +264,24 @@ class PrototypeTests(unittest.TestCase):
         warning.assert_called_once()
         self.assertEqual([p.mirror_x for p in app.draft], [2, 2] + [0] * 10)
 
-    def test_card_columns_show_all_sizes_and_one_slot_per_selected_copy(self):
-        pieces = [replace(self.pieces[0], name="Kol", size="M", normal=1, mirror_x=1),
-                  replace(self.pieces[0], name="Kol", size="L", normal=2, mirror_y=1),
-                  replace(self.pieces[1], name="Ön", size="M", normal=1)]
+    def test_card_columns_show_all_sizes_and_one_slot_per_selected_copy(self) -> None:
+        pieces = [replace(self.pieces[0], name="Sleeve", size="M", normal=1, mirror_x=1),
+                  replace(self.pieces[0], name="Sleeve", size="L", normal=2, mirror_y=1),
+                  replace(self.pieces[1], name="Front", size="M", normal=1)]
         self.assertEqual(card_inventory(pieces, set()), [])
         columns = card_inventory(pieces, {0, 1})
-        self.assertEqual(columns, [("Kol", "S", [(0, 0), (1, 0)]), ("Kol", "S", [(1, 1)]),
-                                   ("Kol", "X", [(0, 0)]), ("Kol", "Y", [(1, 0)])])
+        self.assertEqual(columns, [("Sleeve", "S", [(0, 0), (1, 0)]), ("Sleeve", "S", [(1, 1)]),
+                                   ("Sleeve", "X", [(0, 0)]), ("Sleeve", "Y", [(1, 0)])])
         self.assertEqual(card_slot(columns, 0, 1), (1, "S", 0))
         self.assertEqual(card_slot(columns, 1, 0), (1, "S", 1))
         self.assertEqual(card_slot(columns, 3, 0), (1, "Y", 0))
         self.assertIsNone(card_slot(columns, 3, 1))
         self.assertIsNone(card_slot(columns, -1, 0))
 
-    def test_card_slot_dispatches_exact_body_and_ignores_used_row(self):
+    def test_card_slot_dispatches_exact_body_and_ignores_used_row(self) -> None:
         from assyst_marker_prototype import CARD_ROW, CARD_WIDTH
 
-        first = replace(self.pieces[0], name="Kol", size="M")
+        first = replace(self.pieces[0], name="Sleeve", size="M")
         second = replace(first, size="L", normal=2)
         app = MarkerApp.__new__(MarkerApp)
         app.pieces = [first, second]
@@ -293,7 +294,7 @@ class PrototypeTests(unittest.TestCase):
         app.open_card_slot(SimpleNamespace(x=CARD_WIDTH + 30, y=2))
         app.show_copy.assert_called_once_with(1, "S")
 
-    def test_star_marks_only_grouped_card_copies_even_after_return(self):
+    def test_star_marks_only_grouped_card_copies_even_after_return(self) -> None:
         piece = replace(self.pieces[0], size="L", normal=2, mirror_y=1)
         copies = [Placement(piece, i, i * 10, 0, kind) for i, kind in enumerate(("S", "S", "Y"), 1)]
         keys = {(inventory_key(piece, "S"), 1), (inventory_key(piece, "Y"), 0)}
@@ -301,7 +302,7 @@ class PrototypeTests(unittest.TestCase):
         self.assertEqual(card_group_marks(copies[:1], [], [tuple(copies[1:])]), keys)
         self.assertFalse(card_group_marks(copies, [], []))
 
-    def test_copy_preview_keeps_each_piece_and_stops_at_card_quota(self):
+    def test_copy_preview_keeps_each_piece_and_stops_at_card_quota(self) -> None:
         app = MarkerApp.__new__(MarkerApp)
         app.pieces = self.pieces
         app.pieces[1].mirror_x = 1
@@ -323,7 +324,7 @@ class PrototypeTests(unittest.TestCase):
                          [(self.pieces[0], "S"), (self.pieces[1], "X")])
         self.assertFalse(find_collisions(app.workspace))
 
-    def test_marker_generation_uses_only_confirmed_rows(self):
+    def test_marker_generation_uses_only_confirmed_rows(self) -> None:
         app = MarkerApp.__new__(MarkerApp)
         app.pieces = self.pieces
         app.rul = self.rul
@@ -347,7 +348,7 @@ class PrototypeTests(unittest.TestCase):
         app.generate_layouts()
         self.assertEqual([pl.piece for pl in app.workspace], [self.pieces[1]])
 
-    def test_reference_job_is_shortened_without_changing_constraints(self):
+    def test_reference_job_is_shortened_without_changing_constraints(self) -> None:
         pieces = [unfold_piece(piece) for piece in self.pieces]
         reference = read_reference(BASE / "deneme-8.svg", pieces)
         settings = example_settings(reference[1])
@@ -377,7 +378,7 @@ class PrototypeTests(unittest.TestCase):
             save_svg(layout, out, gap=0)
             self.assertEqual(example_settings(read_reference(out, pieces)[1]), settings)
 
-    def test_reference_rejects_changed_geometry(self):
+    def test_reference_rejects_changed_geometry(self) -> None:
         pieces = [unfold_piece(piece) for piece in self.pieces]
         with TemporaryDirectory() as temp:
             target = Path(temp) / "changed.svg"
@@ -387,10 +388,10 @@ class PrototypeTests(unittest.TestCase):
             points[0] = "999,999"
             polygon.set("points", " ".join(points))
             root.write(target, encoding="utf-8")
-            with self.assertRaisesRegex(ValueError, "konturu yüklü DXF"):
+            with self.assertRaisesRegex(ValueError, "contour does not match the loaded DXF"):
                 read_reference(target, pieces)
 
-    def test_dpe_reads_codes_and_rebuilds_without_source_coordinates(self):
+    def test_dpe_reads_codes_and_rebuilds_without_source_coordinates(self) -> None:
         svg = """<svg xmlns="http://www.w3.org/2000/svg" xmlns:i="internalinfo" viewBox="0 0 100 60">
           <i:markerinfo total="2" placed="2" wid="60" len="100" eff="20"/>
           <g class="cpc0001 csz0003 cbu0000 cst0000">
@@ -408,7 +409,7 @@ class PrototypeTests(unittest.TestCase):
             self.assertEqual([p.size for p in result.pieces], ["csz0003", "csz0004"])
             self.assertEqual(result.pieces[0].source_classes, ("cpc0001", "csz0003", "cbu0000", "cst0000"))
             self.assertEqual(result.pieces[0].bbox, (0, 0, 20, 10))
-            self.assertTrue(all(p.rotation == "Yok" and p.grainline is None for p in result.pieces))
+            self.assertTrue(all(p.rotation == "None" and p.grainline is None for p in result.pieces))
             result.pieces[1].mirror_x = 1
             result.pieces[1].rotation = "180"
             layout, seeded = create_benchmarked_layout(result.pieces, 100, 60, 0)
@@ -420,11 +421,11 @@ class PrototypeTests(unittest.TestCase):
             self.assertEqual(len(read_reference(output, result.pieces)[1]), 3)
             with ZipFile(archive, "w") as file:
                 file.writestr("layY/preview/job", svg.replace('placed="2"', 'placed="1"'))
-            with self.assertRaisesRegex(ParseError, "eksik yerleşim"):
+            with self.assertRaisesRegex(ParseError, "an incomplete layout"):
                 read_dpe_marker(archive)
 
-    def test_dpe_style_first_count_is_s_and_second_count_is_y(self):
-        def record(part, fields):
+    def test_dpe_style_first_count_is_s_and_second_count_is_y(self) -> None:
+        def record(part: Any, fields: Any) -> Any:
             return f"+\n{part}\nDESIGN-PATH\n{fields}\n"
 
         with TemporaryDirectory() as temp:
@@ -442,18 +443,18 @@ class PrototypeTests(unittest.TestCase):
             with self.assertRaises(ParseError):
                 read_dpe_styles(archive)
 
-    def test_style_assortment_and_group_blocks(self):
+    def test_style_assortment_and_group_blocks(self) -> None:
         sizes = ("csz0000", "csz0001", "csz0002")
-        parts = [StylePart("Kol", 1, 1), StylePart("Manşet", 2, 2), StylePart("Gövde", 1, 0)]
+        parts = [StylePart("Sleeve", 1, 1), StylePart("Cuff", 2, 2), StylePart("Body", 1, 0)]
         source = replace(self.pieces[0], vertices=[(0, 0), (20, 0), (20, 10), (0, 10)])
         templates = {(part.name, size): source for part in parts for size in sizes[:2]}
         job = DpeStyleJob(parts, templates, sizes, 100)
-        rows = {"Kol": (1, 0, 1, "180", "Kol ve manşet"), "Manşet": (2, 0, 2, "Yok", "Kol ve manşet"),
-                "Gövde": (1, 0, 0, "Yok", "")}
+        rows = {"Sleeve": (1, 0, 1, "180", "Sleeve and cuff"), "Cuff": (2, 0, 2, "None", "Sleeve and cuff"),
+                "Body": (1, 0, 0, "None", "")}
         pieces = build_style_pieces(job, rows, {sizes[0]: (1, "A"), sizes[1]: (2, "B"), sizes[2]: (0, "")})
         self.assertEqual(len(pieces), 6)
         self.assertEqual(next(piece.counts for piece in pieces
-                              if piece.name == "Manşet" and piece.size == sizes[1]), (4, 0, 4))
+                              if piece.name == "Cuff" and piece.size == sizes[1]), (4, 0, 4))
         candidates = []
         layout, seeded = create_grouped_layout(pieces, 5000, 100, 3, on_best=candidates.append)
         self.assertFalse(seeded)
@@ -466,14 +467,14 @@ class PrototypeTests(unittest.TestCase):
         first_b = min(pl.x for pl in layout.placements if pl.piece.size_group == "B")
         self.assertGreaterEqual(first_b, last_a + 3)
         first_part_block = [pl for pl in layout.placements
-                            if pl.piece.size_group == "A" and pl.piece.part_group == "Kol ve manşet"]
+                            if pl.piece.size_group == "A" and pl.piece.part_group == "Sleeve and cuff"]
         ungrouped_in_a = [pl for pl in layout.placements if pl.piece.size_group == "A" and not pl.piece.part_group]
         self.assertGreaterEqual(min(pl.x for pl in ungrouped_in_a),
                                 max(pl.x + pl.shape.width for pl in first_part_block) + 3)
-        with self.assertRaisesRegex(ValueError, "konturu bulunamadı"):
+        with self.assertRaisesRegex(ValueError, "no contour for this size"):
             build_style_pieces(job, rows, {sizes[2]: (1, "A")})
 
-    def test_independent_and_locked_search_on_deneme_8(self):
+    def test_independent_and_locked_search_on_deneme_8(self) -> None:
         pieces = [unfold_piece(piece) for piece in self.pieces]
         reference = read_reference(BASE / "deneme-8.svg", pieces)
         settings = example_settings(reference[1])
@@ -484,7 +485,7 @@ class PrototypeTests(unittest.TestCase):
                 piece.normal, piece.mirror_x, piece.mirror_y, piece.rotation = settings[key]
                 selected.append(piece)
         original = matching_reference(reference[1], selected, 50_000, 1500, 0)
-        before = layout_from_placements("El yerleşimi", original, 1500)
+        before = layout_from_placements("Manual layout", original, 1500)
         independent, used_reference = create_benchmarked_layout(selected, 50_000, 1500, 0,
                                                                  search_seconds=4)
         self.assertFalse(used_reference)
@@ -503,7 +504,7 @@ class PrototypeTests(unittest.TestCase):
                 self.assertIs(pl, previous[pl.instance_no])
             self.assertTrue(can_place(pl, shorter.placements, 50_000, 1500, 0))
 
-    def test_picker_cancel_and_confirm_have_separate_effects(self):
+    def test_picker_cancel_and_confirm_have_separate_effects(self) -> None:
         app = MarkerApp.__new__(MarkerApp)
         app.pieces = self.pieces
         app.included_rows = set()
@@ -525,7 +526,7 @@ class PrototypeTests(unittest.TestCase):
         self.assertEqual(app.pieces[1].counts, (2, 2, 0))
         app.draw_cards.assert_called_once()
 
-    def test_fold_connects_and_doubles_the_six_sample_halves(self):
+    def test_fold_connects_and_doubles_the_six_sample_halves(self) -> None:
         folds = [piece for piece in self.pieces if piece.guides]
         self.assertEqual(len(folds), 6)
         for piece in folds:
@@ -536,7 +537,7 @@ class PrototypeTests(unittest.TestCase):
             self.assertFalse(full.guides)
         self.assertIs(unfold_piece(self.pieces[3]), self.pieces[3])
 
-    def test_layer_11_and_15_sample_and_layer_13_svg_ring(self):
+    def test_layer_11_and_15_sample_and_layer_13_svg_ring(self) -> None:
         self.assertEqual(sum(len(piece.inner_paths) for piece in self.pieces), 1)
         self.assertEqual(sum(len(piece.markings) for piece in self.pieces), 13)
         self.assertFalse(any(piece.drill_points for piece in self.pieces))
@@ -557,14 +558,14 @@ class PrototypeTests(unittest.TestCase):
         self.assertTrue(root.findall(".//s:polyline", ns))
         self.assertIn("NEW-REDLINE-2026", [label.text for label in root.findall(".//s:text", ns)])
 
-    def test_fabric_length_is_only_in_metres_and_bounded(self):
+    def test_fabric_length_is_only_in_metres_and_bounded(self) -> None:
         for raw, mm in (("1", 1000), ("50", 50_000), ("100", 100_000), ("10,5", 10_500)):
             self.assertEqual(fabric_length_mm(raw), mm)
         for raw in ("0.99", "100.01", "50 m", "1000", "inf"):
             with self.assertRaises(ValueError):
                 fabric_length_mm(raw)
 
-    def test_manual_movement_and_rotation_respect_constraints(self):
+    def test_manual_movement_and_rotation_respect_constraints(self) -> None:
         piece = replace(self.pieces[0], rotation="90",
                         vertices=[(0, 0), (20, 0), (20, 10), (0, 10)])
         first = find_copy_position(piece, "S", [], 1000, 100, 5)
@@ -578,10 +579,10 @@ class PrototypeTests(unittest.TestCase):
         for expected in (90, 180, 270, 0):
             turned = rotated_copy(turned)
             self.assertEqual(turned.angle, expected)
-        locked = replace(second, piece=replace(piece, rotation="Yok"))
+        locked = replace(second, piece=replace(piece, rotation="None"))
         self.assertIs(rotated_copy(locked), locked)
 
-    def test_manual_pointer_callbacks_rotate_drag_and_remove_only_the_target(self):
+    def test_manual_pointer_callbacks_rotate_drag_and_remove_only_the_target(self) -> None:
         piece = replace(self.pieces[0], rotation="180",
                         vertices=[(0, 0), (20, 0), (20, 10), (0, 10)])
         app = MarkerApp.__new__(MarkerApp)
@@ -623,7 +624,7 @@ class PrototypeTests(unittest.TestCase):
         self.assertEqual([pl.instance_no for pl in app.workspace], [2])
         app.root.after_cancel.assert_not_called()
 
-    def test_group_rotation_uses_common_angle_and_preserves_geometry(self):
+    def test_group_rotation_uses_common_angle_and_preserves_geometry(self) -> None:
         shape = [(0, 0), (20, 0), (17, 9), (0, 10)]
         first = replace(self.pieces[0], rotation="45", vertices=shape)
         second = replace(first, rotation="90")
@@ -633,17 +634,17 @@ class PrototypeTests(unittest.TestCase):
         old_distance = math.dist(copies[0].contour[1], copies[1].contour[2])
         self.assertAlmostEqual(math.dist(turned[0].contour[1], turned[1].contour[2]), old_distance)
         self.assertTrue(all(can_place(p, turned, 100, 100, 5) for p in turned))
-        with self.assertRaisesRegex(ValueError, "dönüş izni kapalı"):
-            rotated_group([copies[0], replace(copies[1], piece=replace(second, rotation="Yok"))])
+        with self.assertRaisesRegex(ValueError, "does not allow rotation"):
+            rotated_group([copies[0], replace(copies[1], piece=replace(second, rotation="None"))])
 
-    def test_live_search_publishes_only_changed_valid_complete_candidates(self):
+    def test_live_search_publishes_only_changed_valid_complete_candidates(self) -> None:
         piece = replace(self.pieces[0], vertices=[(0, 0), (10, 0), (10, 4), (0, 4)])
         base = layout_from_placements("Taslak", [Placement(piece, 1, 20, 0, "S")], 15)
-        shorter = layout_from_placements("Kısa", [Placement(piece, 1, 10, 0, "S")], 15)
+        shorter = layout_from_placements("Shorter", [Placement(piece, 1, 10, 0, "S")], 15)
         control = SearchControl(60)
         control.publish(base)
         original = control.best
-        control.publish(replace(base, name="Aynı ölçü"))
+        control.publish(replace(base, name="Same dimensions"))
         self.assertIs(control.best, original)
         control.publish(replace(shorter, collisions=[("a", "b")]))
         self.assertIs(control.best, original)
@@ -652,7 +653,7 @@ class PrototypeTests(unittest.TestCase):
         self.assertEqual(MarkerApp.clock_text(3600), "60:00")
         self.assertEqual(MarkerApp.clock_text(0.05), "00:01")
 
-    def test_drop_over_piece_snaps_to_nearest_tested_edge_with_gap(self):
+    def test_drop_over_piece_snaps_to_nearest_tested_edge_with_gap(self) -> None:
         piece = replace(self.pieces[0], vertices=[(0, 0), (20, 0), (20, 10), (0, 10)])
         other = Placement(piece, 1, 60, 40, "S")
         candidate = Placement(piece, 2, 77, 40, "S")
@@ -662,7 +663,7 @@ class PrototypeTests(unittest.TestCase):
         free = replace(candidate, x=90)
         self.assertEqual(snap_drop(free, [other], 1000, 100, 5).x, 90)
 
-    def test_compound_group_keeps_offsets_and_angles_through_snap_and_automatic(self):
+    def test_compound_group_keeps_offsets_and_angles_through_snap_and_automatic(self) -> None:
         piece = replace(self.pieces[0], normal=1, mirror_y=1, rotation="180",
                         vertices=[(0, 0), (20, 0), (20, 10), (0, 10)])
         members = [Placement(piece, 1, 40, 10, "S"), Placement(piece, 2, 65, 12, "Y", 180)]
@@ -678,7 +679,7 @@ class PrototypeTests(unittest.TestCase):
         self.assertLess(left.x, members[0].x)
         self.assertFalse(layout.collisions)
 
-    def test_linking_clears_selection_and_next_groups_are_independent(self):
+    def test_linking_clears_selection_and_next_groups_are_independent(self) -> None:
         app = MarkerApp.__new__(MarkerApp)
         app.workspace = [Placement(self.pieces[0], i, i * 400, 0, "S") for i in range(1, 7)]
         app.links = []
@@ -695,7 +696,7 @@ class PrototypeTests(unittest.TestCase):
         notice.assert_called_once()
         self.assertEqual(app.group_for(3), frozenset({3, 4}))
 
-    def test_duration_and_repeated_search_until_deadline(self):
+    def test_duration_and_repeated_search_until_deadline(self) -> None:
         self.assertEqual(duration_from_minutes("1"), 60)
         self.assertEqual(duration_from_minutes("60"), 3600)
         for value in ("0", "61", "1.5", "NaN", ""):
@@ -716,17 +717,17 @@ class PrototypeTests(unittest.TestCase):
         stopped.stop.set()
         self.assertIs(search_independent(copies, 100, 10, 0, 60, best, control=stopped), best)
 
-    def test_svg_bedens_share_color_and_have_finish_and_group_lines(self):
-        first = replace(self.pieces[0], size="A", size_group="Bir", rotation="Yok",
+    def test_svg_sizes_share_color_and_have_finish_and_group_lines(self) -> None:
+        first = replace(self.pieces[0], size="A", size_group="Bir", rotation="None",
                         vertices=[(0, 0), (20, 0), (20, 10), (0, 10)])
-        second = replace(first, size="B", size_group="İki")
+        second = replace(first, size="B", size_group="Two")
         placements = [Placement(first, 1, 0, 0, "S"), Placement(first, 2, 0, 12, "Y"),
                       Placement(second, 3, 24, 0, "S")]
         self.assertEqual(size_dividers(placements), [22])
         self.assertEqual(size_dividers([*placements, Placement(second, 4, 0, 25, "S")]), [])
         with TemporaryDirectory() as temp:
             path = Path(temp) / "pastal.svg"
-            save_svg(layout_from_placements("Örnek", placements, 100), path)
+            save_svg(layout_from_placements("Reference", placements, 100), path)
             root = ElementTree.parse(path).getroot()
         fills = [polygon.get("fill") for polygon in root.findall(".//{*}polygon")]
         self.assertEqual(fills[0], fills[1])
@@ -734,7 +735,7 @@ class PrototypeTests(unittest.TestCase):
         self.assertEqual(root.find("./{*}line[@id='marker-end']").get("x1"), "44.0")
         self.assertIsNotNone(root.find("./{*}line[@id='size-divider-22']"))
 
-    def test_small_return_preserves_linked_main_piece_and_group_can_be_readded(self):
+    def test_small_return_preserves_linked_main_piece_and_group_can_be_readded(self) -> None:
         primary = replace(self.pieces[0], name="ARKAX1")
         small = replace(self.pieces[1], name="Cep", normal=2,
                         vertices=[(0, 0), (10, 0), (10, 10), (0, 10)])
@@ -759,7 +760,7 @@ class PrototypeTests(unittest.TestCase):
         self.assertEqual(app.links, [frozenset({1, 2})])
         self.assertEqual([p.x for p in app.workspace], [0, 600])
 
-    def test_mouse_wheel_zoom_is_anchored_and_clamped(self):
+    def test_mouse_wheel_zoom_is_anchored_and_clamped(self) -> None:
         app = MarkerApp.__new__(MarkerApp)
         app.pointer = None
         app.zoom = app.workspace_scale = 1.0
@@ -769,7 +770,7 @@ class PrototypeTests(unittest.TestCase):
         canvas.canvasy.side_effect = lambda y: 50 + y
         app.canvases = [canvas]
         app.workspace_scroll_size = (1000, 500)
-        def redraw():
+        def redraw() -> None:
             app.workspace_scale = app.zoom
         app.draw_workspace = redraw
         self.assertEqual(app.zoom_workspace(SimpleNamespace(delta=120, x=50, y=70)), "break")
@@ -781,7 +782,7 @@ class PrototypeTests(unittest.TestCase):
         app.zoom_workspace(SimpleNamespace(delta=-12000, x=50, y=70))
         self.assertEqual(app.zoom, 0.25)
 
-    def test_all_strategies_use_real_reflected_contours(self):
+    def test_all_strategies_use_real_reflected_contours(self) -> None:
         piece = self.pieces[0]
         piece.normal = piece.mirror_x = piece.mirror_y = 2
         before = list(piece.vertices)
@@ -815,7 +816,7 @@ class PrototypeTests(unittest.TestCase):
                     self.assertLessEqual(y, layout.fabric_width + 1e-8)
         self.assertEqual(piece.vertices, before)
 
-    def test_wrong_inputs_preserve_quantities(self):
+    def test_wrong_inputs_preserve_quantities(self) -> None:
         piece = self.pieces[0]
         for changes in (dict(normal=-1), dict(mirror_x=-1), dict(mirror_y=1.5),
                         dict(grainline=None), dict(grainline=((0, 0), (0, 1))),
@@ -831,7 +832,7 @@ class PrototypeTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 create_layout([piece], width, gap)
 
-    def test_collision_edge_cases(self):
+    def test_collision_edge_cases(self) -> None:
         rect = [(0, 0), (10, 0), (10, 10), (0, 10)]
         self.assertTrue(polygons_overlap(rect, rect[::-1]))
         self.assertTrue(polygons_overlap(rect, [(x + 5, y) for x, y in rect]))
@@ -846,7 +847,7 @@ class PrototypeTests(unittest.TestCase):
         overlapping = [Placement(piece, 1, 0, 0, "S"), Placement(piece, 2, 4, 0, "X")]
         self.assertEqual(len(find_collisions(overlapping)), 1)
 
-    def test_svg_exports_shared_contours_and_fabric_axes(self):
+    def test_svg_exports_shared_contours_and_fabric_axes(self) -> None:
         piece = replace(self.pieces[0], mirror_x=1, mirror_y=1)
         layout = create_layout([piece], 1500, 5)
         with TemporaryDirectory() as temp:
@@ -860,6 +861,18 @@ class PrototypeTests(unittest.TestCase):
         for group, pl in zip(groups, layout.placements):
             points = group.find("s:polygon", ns).get("points").split()
             self.assertEqual(points, [f"{x:.6f},{1500 - y:.6f}" for x, y in pl.contour])
+
+    def test_reference_accepts_legacy_no_rotation_step(self) -> None:
+        piece = self.pieces[0]
+        layout = create_layout([piece], 1500, 5)
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "legacy.svg"
+            save_svg(layout, path)
+            root = ElementTree.parse(path).getroot()
+            root.find("{*}g").set("data-rotation-step", "\u0059\u006f\u006b")
+            ElementTree.ElementTree(root).write(path, encoding="utf-8", xml_declaration=True)
+            _, rows = read_reference(path, [piece])
+        self.assertEqual(rows[0][1], "None")
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

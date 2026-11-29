@@ -1,1 +1,1 @@
-# Python standart kutuphanesi disinda paket gerekmez.
+# No packages outside the Python standard library are required.

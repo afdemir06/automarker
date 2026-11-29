@@ -19,9 +19,9 @@ def _read_dxf_entities(path: Path) -> list[dict]:
     try:
         lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError as exc:
-        raise ParseError(f"DXF dosyası okunamadı: {exc}") from exc
+        raise ParseError(f"The DXF file could not be read: {exc}") from exc
     if len(lines) % 2:
-        raise ParseError("DXF grup kodu/değer satır sayısı çift değil; dosya yapısı beklenenden farklı.")
+        raise ParseError("DXF group code/value lines are not paired; the file structure is unexpected.")
     entities: list[dict] = []
     current = None
     for i in range(0, len(lines), 2):
@@ -53,14 +53,14 @@ def _extract_polyline(block_entities: list[dict], start_index: int) -> tuple[lis
             x = float(d["10"])
             y = float(d["20"])
         except (KeyError, ValueError) as exc:
-            raise ParseError("DXF içinde koordinatı eksik bir VERTEX bulundu.") from exc
+            raise ParseError("A VERTEX with missing coordinates was found in the DXF.") from exc
         if not math.isfinite(x) or not math.isfinite(y):
-            raise ParseError("DXF kontur koordinatları sonlu olmalı.")
+            raise ParseError("DXF contour coordinates must be finite.")
         vertices.append((x, y))
         if "42" in d and float(d["42"]) != 0:
             has_bulge = True
     else:
-        raise ParseError("POLYLINE için SEQEND bulunamadı.")
+        raise ParseError("SEQEND was not found for the POLYLINE.")
     closed_by_duplicate = len(vertices) >= 2 and math.dist(vertices[0], vertices[-1]) <= 0.02
     closed_by_flag = bool(flags & 1)
     return vertices, flags, (closed_by_duplicate or closed_by_flag), has_bulge
@@ -128,9 +128,9 @@ def parse_dxf(path: Path) -> tuple[list[Piece], set[int], dict]:
                 layer1_candidates.append((vertices, flags, closed, has_bulge))
 
         if not layer1_candidates:
-            raise ParseError(f"{block['name']} bloğunda layer 1 konturu bulunamadı.")
+            raise ParseError(f"{block['name']} block has no layer 1 contour.")
         if len(layer1_candidates) != 1:
-            raise ParseError(f"{block['name']} bloğunda {len(layer1_candidates)} adet layer 1 konturu var; seçim kuralı belirsiz.")
+            raise ParseError(f"{block['name']} block contains {len(layer1_candidates)} layer 1 contours; the selection rule is ambiguous.")
         vertices, flags, closed, has_bulge = layer1_candidates[0]
         diagnostics["layer1_contours"] += 1
         if closed:
@@ -138,11 +138,11 @@ def parse_dxf(path: Path) -> tuple[list[Piece], set[int], dict]:
         if has_bulge:
             diagnostics["bulged_layer1_contours"] += 1
         if not closed:
-            raise ParseError(f"{block['name']} layer 1 konturu kapalı değil; yerleştirme durduruldu.")
+            raise ParseError(f"{block['name']} layer 1 contour is not closed; placement was stopped.")
         if flags & ~129:
-            raise ParseError(f"{block['name']} layer 1 konturu basit bir 2B POLYLINE değil.")
+            raise ParseError(f"{block['name']} layer 1 contour is not a simple 2D POLYLINE.")
         if has_bulge:
-            raise ParseError(f"{block['name']} layer 1 konturunda DXF bulge/yay verisi var; bu sürüm bunu henüz işleyemiyor.")
+            raise ParseError(f"{block['name']} layer 1 contour contains DXF bulge/arc data, which this version cannot process.")
         if len(vertices) >= 2 and math.dist(vertices[0], vertices[-1]) <= 0.02:
             vertices = vertices[:-1]
         diagnostics["all_vertices"] += len(vertices)
@@ -152,15 +152,15 @@ def parse_dxf(path: Path) -> tuple[list[Piece], set[int], dict]:
             else:
                 diagnostics["unmapped_outer_vertices"] += 1
         if len(vertices) < 3 or polygon_area(vertices) < 0.01 or not simple_contour(vertices):
-            raise ParseError(f"{block['name']} konturu geçerli bir alan oluşturmuyor.")
+            raise ParseError(f"{block['name']} contour does not form a valid area.")
 
         try:
             size = int(float(meta.get("Size", "40")))
             dxf_qty = int(float(meta.get("Quantity", "1")))
         except ValueError as exc:
-            raise ParseError(f"{block['name']} beden/adet metaverisi sayısal değil.") from exc
+            raise ParseError(f"{block['name']} size/quantity metadata is not numeric.") from exc
         if dxf_qty < 0:
-            raise ParseError(f"{block['name']} parça adedi negatif olamaz.")
+            raise ParseError(f"{block['name']} piece quantity cannot be negative.")
         name = meta.get("Piece Name", block["name"])
         grainlines = []
         guides = []
@@ -174,26 +174,26 @@ def parse_dxf(path: Path) -> tuple[list[Piece], set[int], dict]:
             if layer == "11" and entity_type == "POLYLINE":
                 points, flags, closed, bulged = _extract_polyline(be, index)
                 if bulged or flags & ~129:
-                    raise ParseError(f"{block['name']}: Katman 11 eğrisi desteklenmiyor.")
+                    raise ParseError(f"{block['name']}: Layer 11 curves are not supported.")
                 if len(points) >= 2:
                     inner_paths.append(tuple(points + ([points[0]] if closed and points[0] != points[-1] else [])))
             if layer == "13" and entity_type == "POINT":
                 point = float(data["10"]), float(data["20"])
                 if not all(map(math.isfinite, point)):
-                    raise ParseError(f"{block['name']}: Katman 13 delme koordinatı geçersiz.")
+                    raise ParseError(f"{block['name']}: Layer 13 drill coordinates are invalid.")
                 drill_points.append(point)
             if layer == "15" and entity_type == "TEXT":
                 x, y = float(data["10"]), float(data["20"])
                 height, angle = float(data.get("40", "3")), float(data.get("50", "0"))
                 if not all(map(math.isfinite, (x, y, height, angle))) or height <= 0:
-                    raise ParseError(f"{block['name']}: Katman 15 yazı geometrisi geçersiz.")
+                    raise ParseError(f"{block['name']}: Layer 15 text geometry is invalid.")
                 markings.append((data.get("1", ""), (x, y), height, angle))
             if entity_type != "LINE" or layer not in {"6", "7", "11"}:
                 continue
             segment = tuple((float(data[x]), float(data[y]))
                             for x, y in (("10", "20"), ("11", "21")))
             if not all(math.isfinite(v) for point in segment for v in point):
-                raise ParseError(f"{block['name']} geçersiz çizgi koordinatı içeriyor.")
+                raise ParseError(f"{block['name']} contains invalid line coordinates.")
             {"6": guides, "7": grainlines, "11": inner_paths}[layer].append(segment)
         grainline = grainlines[0] if len(grainlines) == 1 else None
         piece = Piece(

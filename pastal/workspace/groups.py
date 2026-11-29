@@ -1,27 +1,30 @@
 from __future__ import annotations
+from collections.abc import Sequence
+from typing import Any
 
 from dataclasses import replace
 from pastal.geometry.collisions import can_place
 from pastal.geometry.transforms import copy_bounds, translate_copies
-from pastal.models import Placement
+from pastal.models import Layout, Placement
 from pastal.placement.grouping import create_grouped_layout
 from pastal.placement.search import layout_from_placements, search_independent
 from pastal.workspace.editing import snap_drop
 
 
-def group_proxy(members, number):
+def group_proxy(members: Sequence[Placement], number: int) -> Placement:
     left, bottom, right, top = copy_bounds(members)
     w, h = right - left, top - bottom
     source = members[0].piece
-    piece = replace(source, block_name=f"Grup-{number}", name=f"Grup {number}",
+    piece = replace(source, block_name=f"Group-{number}", name=f"Group {number}",
                     vertices=[(0, 0), (w, 0), (w, h), (0, h)], grainline=((0, 0), (w, 0)),
-                    normal=1, mirror_x=0, mirror_y=0, rotation="Yok",
+                    normal=1, mirror_x=0, mirror_y=0, rotation="None",
                     part_group=next((p.piece.part_group for p in members if p.piece.part_group), ""),
                     size_group=next((p.piece.size_group for p in members if p.piece.size_group), ""))
     return Placement(piece, number, left, bottom, "S")
 
 
-def snap_group(members, others, dx, dy, length, width, gap):
+def snap_group(members: Sequence[Placement], others: list[Placement], dx: float, dy: float,
+               length: float, width: float, gap: float) -> list[Placement] | None:
     target = translate_copies(members, dx, dy)
     if all(can_place(pl, others, length, width, gap) for pl in target):
         return target
@@ -33,8 +36,8 @@ def snap_group(members, others, dx, dy, length, width, gap):
     return translate_copies(members, fitted.x - original.x, fitted.y - original.y)
 
 
-def compound_search(placements, links, length, width, gap, seconds,
-                    locked=frozenset(), preserve_angles=True, rebuild=False, control=None, on_best=None):
+def compound_search(placements: list[Placement], links: tuple[frozenset[int], ...] | list[frozenset[int]], length: float, width: float, gap: float, seconds: float,
+                    locked: frozenset[int]=frozenset(), preserve_angles: bool=True, rebuild: bool=False, control: Any=None, on_best: Any=None) -> Layout:
     by_id = {pl.instance_no: pl for pl in placements}
     linked_ids = set().union(*links)
     records = {}
@@ -58,7 +61,7 @@ def compound_search(placements, links, length, width, gap, seconds,
         if ids & locked:
             proxy_locks.add(number)
 
-    def expand(layout):
+    def expand(layout: Layout) -> Layout | None:
         result = []
         for placed in layout.placements:
             if not rebuild and placed.instance_no not in linked_ids:
@@ -73,10 +76,10 @@ def compound_search(placements, links, length, width, gap, seconds,
                 result.append(replace(member, x=placed.x, y=placed.y,
                                       angle=(member.angle + direction * placed.angle) % 360))
         if all(can_place(pl, result, length, width, gap) for pl in result):
-            return layout_from_placements("Bağlı gruplar", result, width)
+            return layout_from_placements("Linked groups", result, width)
         return None
 
-    def publish_proxy(layout):
+    def publish_proxy(layout: Layout) -> None:
         valid = expand(layout)
         if valid is not None:
             on_best(valid)
@@ -86,12 +89,12 @@ def compound_search(placements, links, length, width, gap, seconds,
         layout, _ = create_grouped_layout([p.piece for p in proxies], length, width, gap,
                                           search_seconds=seconds, control=control, on_best=callback)
     else:
-        initial = layout_from_placements("Mevcut gruplar", proxies, width)
+        initial = layout_from_placements("Current groups", proxies, width)
         if callback:
             callback(initial)
         layout = search_independent(proxies, length, width, gap, seconds, initial, proxy_locks,
                                     preserve_angles, control, callback)
     result = expand(layout)
     if result is None:
-        raise ValueError("Bağlı parçalarla kumaş sınırlarına uyan yerleşim bulunamadı.")
+        raise ValueError("No layout fitting the fabric bounds was found for linked pieces.")
     return result

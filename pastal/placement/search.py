@@ -1,4 +1,5 @@
 from __future__ import annotations
+from collections.abc import Callable
 
 import math
 import random
@@ -7,14 +8,15 @@ import time
 from dataclasses import replace
 from pastal.config import INDEPENDENT_COPY_LIMIT, PALETTE, ROTATIONS
 from pastal.geometry.collisions import can_place, find_collisions
-from pastal.models import Layout, Placement
+from pastal.models import Layout, Piece, Placement
 from pastal.placement.packing import contour_bands, create_layout, first_clear_x
 from pastal.placement.validation import validate_job
 from pastal.svg.reference import matching_reference
 
 
-def refine_reference(placements, width, gap, *, locked=frozenset(), preserve_angles=False,
-                     deadline=math.inf, stopped=lambda: False, passes=2, steps=96):
+def refine_reference(placements: list[Placement], width: float, gap: float, *, locked: frozenset[int]=frozenset(), preserve_angles: bool=False,
+                     deadline: float=math.inf, stopped: Callable[[], bool]=lambda: False,
+                     passes: int=2, steps: int=96) -> list[Placement]:
     result = list(placements)
     if len(result) > 40:
         return result
@@ -67,24 +69,24 @@ def refine_reference(placements, width, gap, *, locked=frozenset(), preserve_ang
     return result
 
 
-def layout_from_placements(name, placements, width):
+def layout_from_placements(name: str, placements: list[Placement], width: float) -> Layout:
     extent = max(pl.x + pl.shape.width for pl in placements)
     area = sum(pl.piece.area for pl in placements)
     return Layout(name, placements, width, extent, area, area / (extent * width), find_collisions(placements))
 
 
 class SearchControl:
-    def __init__(self, seconds):
+    def __init__(self, seconds: float) -> None:
         self.started = time.monotonic()
         self.deadline = self.started + seconds
         self.stop = Event()
         self.attempts = 0
         self.best = None
 
-    def remaining(self):
+    def remaining(self) -> float:
         return max(0.0, self.deadline - time.monotonic())
 
-    def publish(self, layout, links=()):
+    def publish(self, layout: Layout | None, links: tuple[frozenset[int], ...] | list[frozenset[int]]=()) -> None:
         if layout is None or layout.collisions:
             return
         previous = self.best[0] if self.best else None
@@ -93,8 +95,9 @@ class SearchControl:
             self.best = layout, tuple(links)
 
 
-def search_independent(placements, length, width, gap, seconds, incumbent=None,
-                       locked=frozenset(), preserve_angles=False, control=None, on_best=None):
+def search_independent(placements: list[Placement], length: float, width: float, gap: float, seconds: float, incumbent: Layout | None=None,
+                       locked: frozenset[int]=frozenset(), preserve_angles: bool=False,
+                       control: SearchControl | None=None, on_best: Callable[[Layout], None] | None=None) -> Layout | None:
     """Search copy order and contour contact levels, retaining only valid improvements."""
     if len(placements) > INDEPENDENT_COPY_LIMIT or seconds <= 0:
         return incumbent
@@ -136,7 +139,7 @@ def search_independent(placements, length, width, gap, seconds, incumbent=None,
             control.attempts += 1
         limit = incumbent.used_length if incumbent is not None else length + 1e-7
 
-        def priority(options):
+        def priority(options: list[tuple[Placement, list[tuple[float, float, float, float]]]]) -> float:
             shape = options[0][0]
             weight = (shape.piece.area, shape.shape.width ** 2, shape.shape.height ** 2)[attempt % 3]
             spread = 1.5 if attempt < 24 else (1.18, 1.8, 2.3)[(attempt // 8) % 3]
@@ -184,7 +187,7 @@ def search_independent(placements, length, width, gap, seconds, incumbent=None,
             right = max(right, x + shape.shape.width)
         else:
             if right < limit - 1e-8 and all(can_place(pl, placed, length, width, gap) for pl in placed):
-                incumbent = layout_from_placements("Kontur araması", placed, width)
+                incumbent = layout_from_placements("Contour search", placed, width)
                 if on_best:
                     on_best(incumbent)
         attempt += 1
@@ -196,14 +199,16 @@ def search_independent(placements, length, width, gap, seconds, incumbent=None,
             if end < incumbent.used_length - 1e-7 and all(
                 can_place(pl, refined, length, width, gap) for pl in refined
             ):
-                incumbent = layout_from_placements("Kontur sıkıştırma", refined, width)
+                incumbent = layout_from_placements("Contour refinement", refined, width)
                 if on_best:
                     on_best(incumbent)
     return incumbent
 
 
-def create_benchmarked_layout(pieces, length, width, gap, reference=None, search_seconds=0, control=None,
-                              on_best=None):
+def create_benchmarked_layout(pieces: list[Piece], length: float, width: float, gap: float,
+                              reference: tuple[float, list[tuple[Placement, str | None]]] | None=None,
+                              search_seconds: float=0, control: SearchControl | None=None,
+                              on_best: Callable[[Layout], None] | None=None) -> tuple[Layout, bool]:
     pieces, count = validate_job(pieces, width, gap)
     matched = None
     if reference is not None and abs(reference[0] - width) <= 1e-8:
@@ -213,7 +218,7 @@ def create_benchmarked_layout(pieces, length, width, gap, reference=None, search
         refined = refine_reference(matched, width, gap,
                                    deadline=control.deadline if control else math.inf,
                                    stopped=control.stop.is_set if control else lambda: False)
-        candidates.append(layout_from_placements("Örnekten iyileştirildi", refined, width))
+        candidates.append(layout_from_placements("Refined from reference", refined, width))
     try:
         automatic = create_layout(pieces, width, gap)
     except ValueError:
@@ -236,5 +241,5 @@ def create_benchmarked_layout(pieces, length, width, gap, reference=None, search
         best = search_independent(copies, length, width, gap, search_seconds,
                                   incumbent=best, control=control, on_best=on_best)
     if best is None:
-        raise ValueError("Kumaş boyu içinde çakışmasız bir pastal bulunamadı.")
+        raise ValueError("No collision-free layout was found within the fabric length.")
     return best, bool(matched)

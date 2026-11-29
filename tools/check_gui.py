@@ -1,3 +1,5 @@
+from __future__ import annotations
+from typing import Any
 import tkinter as tk
 from collections import Counter
 from types import SimpleNamespace
@@ -25,15 +27,15 @@ try:
         root.update()
         assert len(app.piece_tree.get_children()) == 12
         assert app.piece_tree.item("0", "text") == app.pieces[0].name
-        assert app.piece_tree.item("0", "values") == ("□", "1", "0", "0", "Yok")
+        assert app.piece_tree.item("0", "values") == ("□", "1", "0", "0", "None")
 
-        def open_editor(row, column):
+        def open_editor(row: int, column: int) -> Any:
             x, y, w, h = app.piece_tree.bbox(row, column)
             app.edit_piece_quantity(SimpleNamespace(x=x + w // 2, y=y + h // 2))
             root.update()
             return app.piece_tree.winfo_children()[0]
 
-        def edit(row, column, value):
+        def edit(row: int, column: int, value: Any) -> None:
             entry = open_editor(row, column)
             entry.delete(0, "end")
             entry.insert(0, value)
@@ -46,7 +48,7 @@ try:
         app.bulk_value.set("180")
         app.apply_bulk_edit()
         assert all(p.rotation == "180" for p in app.draft)
-        assert all(p.rotation == "Yok" for p in app.pieces)
+        assert all(p.rotation == "None" for p in app.pieces)
 
         for row in ("0", "1"):
             x, y, w, h = app.piece_tree.bbox(row, "#1")

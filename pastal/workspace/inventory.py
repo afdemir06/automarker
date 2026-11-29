@@ -1,4 +1,5 @@
 from __future__ import annotations
+from typing import Any
 
 import re
 from collections import Counter
@@ -15,7 +16,7 @@ def restore_source_selection(pieces: list[Piece], previous_pieces: list[Piece],
     picked = {key(previous_pieces[row]) for row in included_rows} if same_source else set()
     for piece in pieces:
         piece.normal, piece.mirror_x, piece.mirror_y, piece.rotation = previous.get(
-            key(piece), (1, 0, 0, "Yok"))
+            key(piece), (1, 0, 0, "None"))
     selected = {row for row, piece in enumerate(pieces) if key(piece) in picked}
     return pieces, selected
 
@@ -34,7 +35,7 @@ def restore_reference_selection(pieces: list[Piece], included_rows: set[int],
     return pieces, selected
 
 
-def card_inventory(pieces, included_rows):
+def card_inventory(pieces: list[Piece], included_rows: set[int]) -> list:
     columns = {}
     for row in sorted(included_rows):
         piece = pieces[row]
@@ -44,7 +45,8 @@ def card_inventory(pieces, included_rows):
     return [(name, kind, slots) for (name, kind), copies in columns.items() for slots in copies.values()]
 
 
-def card_group_marks(workspace, links, returned):
+def card_group_marks(workspace: list[Placement], links: list[frozenset[int]],
+                     returned: list[tuple[Placement, ...]]) -> set[tuple[tuple[str, int | str, str], int]]:
     linked_ids = set().union(*links)
     counts = Counter()
     marks = set()
@@ -61,7 +63,7 @@ def card_group_marks(workspace, links, returned):
     return marks
 
 
-def card_slot(columns, column, line):
+def card_slot(columns: list, column: int, line: int) -> tuple[int, str, int] | None:
     if not 0 <= column < len(columns):
         return None
     _, kind, slots = columns[column]
@@ -71,11 +73,11 @@ def card_slot(columns, column, line):
     return row, kind, ordinal
 
 
-def inventory_key(piece, kind):
+def inventory_key(piece: Piece, kind: str) -> tuple[str, int | str, str]:
     return piece.block_name, piece.size, kind
 
 
-def rebuild_inventory(pieces, groups):
+def rebuild_inventory(pieces: list[Piece], groups: list[tuple[Placement, ...]]) -> tuple[list[Placement], list[frozenset[int]]]:
     available = {inventory_key(piece, kind): [piece, count] for piece in pieces
                  for kind, count in zip(PALETTE, piece.counts) if count}
     copies = []
@@ -85,11 +87,11 @@ def rebuild_inventory(pieces, groups):
         for member in members:
             key = inventory_key(member.piece, member.kind)
             if key not in available or not available[key][1]:
-                raise ValueError("Bağlı grubun adetleri seçili kalıplara uymuyor. Önce grubu kaldırın.")
+                raise ValueError("Linked-group quantities do not match the selected pieces. Unlink the group first.")
             piece = available[key][0]
             allowed = {angle % 360 for angle in ROTATIONS[piece.rotation]}
             if member.angle % 360 not in allowed:
-                raise ValueError("Bağlı grubun mevcut açıları yeni dönüş izinlerine uymuyor.")
+                raise ValueError("Current linked-group angles do not match the new rotation permissions.")
             available[key][1] -= 1
             number = len(copies) + 1
             copies.append(replace(member, instance_no=number, piece=piece))
@@ -101,10 +103,10 @@ def rebuild_inventory(pieces, groups):
     return copies, links
 
 
-def small_copy_ids(placements):
+def small_copy_ids(placements: list[Placement]) -> set[int] | None:
     names = ("ON", "ARKA", "KOL", "ROBA", "SAG", "SOL")
     parts = [(pl, re.split(r"[^A-Z0-9]+", pl.piece.name.upper().translate(
-        str.maketrans("ÖÜŞĞÇİ", "OUSGCI")))) for pl in placements]
+        str.maketrans("\u00d6\u00dc\u015e\u011e\u00c7\u0130", "OUSGCI")))) for pl in placements]
     primary = [pl for pl, tokens in parts
                if any(token.startswith(names) and not token.startswith("ONLUK") for token in tokens)]
     if not primary:

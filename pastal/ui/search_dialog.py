@@ -1,4 +1,5 @@
 from __future__ import annotations
+from typing import Any
 
 import math
 from queue import Empty
@@ -19,31 +20,31 @@ from pastal.workspace.inventory import inventory_key, rebuild_inventory
 
 
 class SearchDialogMixin:
-    def generate_layouts(self):
+    def generate_layouts(self) -> None:
         if not self.pieces:
-            messagebox.showwarning("Dosyalar eksik", "Önce DXF/RUL veya Assyst DPE yükleyin.")
+            messagebox.showwarning("Files missing", "Load DXF/RUL or Assyst DPE first.")
             return
         selected = [self.pieces[row] for row in sorted(self.included_rows)]
         if not any(any(piece.counts) for piece in selected):
-            messagebox.showwarning("Kalıp seçilmedi", "Kalıpları seç… penceresinden kalıp ve adet belirleyin.")
+            messagebox.showwarning("No piece selected", "Choose pieces and quantities in Select pieces…")
             return
         if self.locked:
             actual = Counter(inventory_key(pl.piece, pl.kind) for pl in self.workspace)
             expected = Counter({inventory_key(piece, kind): count for piece in selected
                                 for kind, count in zip(PALETTE, piece.counts) if count})
             if actual != expected:
-                messagebox.showwarning("Kilitli parçalar", "Pastalın tamamını otomatik kurmak için kilitleri açın. "
-                                       "Yalnız mevcut parçaları taşımak için Mevcut pastalı iyileştir seçeneğini kullanın.")
+                messagebox.showwarning("Locked pieces", "Unlock pieces to build the whole marker automatically. "
+                                       "Use Improve current marker to move only existing pieces.")
                 return
             if any(pl.piece.part_group or pl.piece.size_group for pl in self.workspace):
-                messagebox.showwarning("Kilitli grup", "Asorti gruplarıyla tüm pastalı yeniden kurmak için "
-                                       "önizlemedeki kilitleri açın.")
+                messagebox.showwarning("Locked group", "To rebuild the whole marker with size groups, "
+                                       "unlock pieces in the preview.")
                 return
             self.improve_workspace()
             return
         if self.workspace and not messagebox.askyesno(
-            "Önizlemedeki yerleşim",
-            "Mevcut yerleşim otomatik pastalla değiştirilsin mi?",
+            "Current preview layout",
+            "Replace the current layout with an automatically generated marker?",
             parent=self.root,
         ):
             return
@@ -51,25 +52,25 @@ class SearchDialogMixin:
             length, width, gap = self.fabric()
             seconds = self.search_seconds()
         except ValueError as exc:
-            messagebox.showerror("Pastal oluşturulamadı", str(exc))
+            messagebox.showerror("Marker could not be generated", str(exc))
             return
         reference = self.reference
         groups = [tuple(pl for pl in self.workspace if pl.instance_no in ids) for ids in self.links]
         groups.extend(self.returned_groups)
         if groups:
-            def generate_linked(control):
+            def generate_linked(control: Any) -> Any:
                 copies, links = rebuild_inventory(selected, groups)
                 layout = compound_search(copies, links, length, width, gap, seconds,
                                          rebuild=True, control=control,
                                          on_best=lambda best: control.publish(best, links))
                 return layout, False, links
-            self.run_search(generate_linked, self.show_automatic_result, "Bağlı pastal oluşturulamadı", seconds)
+            self.run_search(generate_linked, self.show_automatic_result, "Linked marker could not be generated", seconds)
             return
         self.run_search(lambda control: create_grouped_layout(selected, length, width, gap,
                                                              reference, seconds, control, control.publish),
-                        self.show_automatic_result, "Pastal oluşturulamadı", seconds)
+                        self.show_automatic_result, "Marker could not be generated", seconds)
 
-    def show_automatic_result(self, result):
+    def show_automatic_result(self, result: Any) -> None:
         layout, used_reference, *links = result
         self.clear_layouts()
         self.workspace = list(layout.placements)
@@ -81,43 +82,43 @@ class SearchDialogMixin:
             if used_reference:
                 original = [pl for pl, _ in self.reference[1]]
                 original_length = max(pl.x + pl.shape.width for pl in original)
-                self.reference_status.config(text=f"Örnek {original_length:.2f} mm · Sonuç {layout.used_length:.2f} mm")
+                self.reference_status.config(text=f"Reference {original_length:.2f} mm · Result {layout.used_length:.2f} mm")
             else:
-                self.reference_status.config(text="Örnek mevcut adet, açı, kumaş veya boşluk ayarlarına uymadı. Bağımsız arama kullanıldı.")
+                self.reference_status.config(text="The reference did not match current quantities, angles, fabric, or gap settings. Independent search was used.")
 
-    def search_seconds(self):
+    def search_seconds(self) -> int:
         return duration_from_minutes(self.search_var.get())
 
-    def improve_workspace(self):
+    def improve_workspace(self) -> None:
         if not self.workspace:
-            messagebox.showinfo("Pastal boş", "Önizlemeye kalıp ekleyin veya otomatik pastal oluşturun.")
+            messagebox.showinfo("Marker is empty", "Add pieces to the preview or generate a marker automatically.")
             return
         if any(pl.piece.part_group or pl.piece.size_group for pl in self.workspace):
-            messagebox.showinfo("Gruplu pastal", "Grupları koruyarak yeniden aramak için En iyi pastalı oluştur seçeneğini kullanın.")
+            messagebox.showinfo("Grouped marker", "Use Generate best marker to search again while preserving groups.")
             return
         if len(self.workspace) > INDEPENDENT_COPY_LIMIT:
-            messagebox.showinfo("Kalıp sınırı", f"Mevcut pastalı iyileştirme en çok {INDEPENDENT_COPY_LIMIT} kopyada çalışır.")
+            messagebox.showinfo("Piece limit", f"Improving the current marker supports at most {INDEPENDENT_COPY_LIMIT} copies.")
             return
         try:
             length, width, gap = self.fabric()
             if not all(can_place(pl, self.workspace, length, width, gap) for pl in self.workspace):
-                raise ValueError("Mevcut yerleşim kumaş sınırları veya aralıkla uyumlu değil.")
-            previous = layout_from_placements("Mevcut", self.workspace, width)
+                raise ValueError("The current layout does not satisfy the fabric bounds or gap.")
+            previous = layout_from_placements("Current", self.workspace, width)
             seconds = self.search_seconds()
         except ValueError as exc:
-            messagebox.showerror("Pastal iyileştirilemedi", str(exc))
+            messagebox.showerror("Marker could not be improved", str(exc))
             return
         placements = list(self.workspace)
         locked = frozenset(self.locked)
         keep_angles = self.keep_angles_var.get()
         links = tuple(self.links)
 
-        def show_improvement(best):
+        def show_improvement(best: Any) -> None:
             self.workspace = list(best.placements)
             self.draw_workspace()
-            self.reference_status.config(text=f"Önceki {previous.used_length:.2f} mm · Sonuç {best.used_length:.2f} mm")
+            self.reference_status.config(text=f"Previous {previous.used_length:.2f} mm · Result {best.used_length:.2f} mm")
 
-        def improve(control):
+        def improve(control: Any) -> Any:
             control.publish(previous, links)
             if links:
                 return compound_search(placements, links, length, width, gap, seconds, locked, keep_angles,
@@ -125,35 +126,35 @@ class SearchDialogMixin:
             return search_independent(placements, length, width, gap, seconds, previous, locked,
                                       keep_angles, control, control.publish)
 
-        self.run_search(improve, show_improvement, "Pastal iyileştirilemedi", seconds)
+        self.run_search(improve, show_improvement, "Marker could not be improved", seconds)
 
-    def run_search(self, work, show_result, error_title, seconds):
+    def run_search(self, work: Any, show_result: Any, error_title: str, seconds: float) -> None:
         control = SearchControl(seconds)
         self.search_preview = None
         progress = tk.Toplevel(self.root)
         self.search_window = progress
-        progress.title("Pastal aranıyor")
+        progress.title("Searching for a marker")
         progress.transient(self.root)
         progress.protocol("WM_DELETE_WINDOW", control.stop.set)
         metrics = ttk.Frame(progress, padding=(14, 11, 14, 0))
         metrics.pack(fill="x")
         labels = {}
         for row, (key, title, value) in enumerate((
-            ("total", "Ayarlanan süre", self.clock_text(seconds)),
-            ("elapsed", "Geçen süre", "00:00"),
-            ("remaining", "Kalan süre", self.clock_text(seconds)),
-            ("length", "Pastal boyu", "—"),
-            ("efficiency", "Pastal verimliliği", "—"),
+            ("total", "Set time", self.clock_text(seconds)),
+            ("elapsed", "Elapsed time", "00:00"),
+            ("remaining", "Remaining time", self.clock_text(seconds)),
+            ("length", "Marker length", "—"),
+            ("efficiency", "Marker efficiency", "—"),
         )):
             ttk.Label(metrics, text=title).grid(row=row, column=0, sticky="w", padx=(0, 18), pady=2)
             label = ttk.Label(metrics, text=value, width=14, anchor="e")
             label.grid(row=row, column=1, sticky="e", pady=2)
             labels[key] = label
-        status = ttk.Label(progress, text="Uygun yerleşimler karşılaştırılıyor…", padding=(14, 6), width=42)
+        status = ttk.Label(progress, text="Comparing valid layouts…", padding=(14, 6), width=42)
         status.pack()
         bar = ttk.Progressbar(progress, mode="determinate", length=275, maximum=seconds)
         bar.pack(padx=14, pady=(0, 10))
-        stop = ttk.Button(progress, text="Durdur ve en iyi sonucu göster", command=control.stop.set)
+        stop = ttk.Button(progress, text="Stop and show best result", command=control.stop.set)
         stop.pack(pady=(0, 12))
         progress.update_idletasks()
         popup_x = self.root.winfo_rootx() + max(0, self.root.winfo_width() - progress.winfo_reqwidth() - 16)
@@ -163,13 +164,13 @@ class SearchDialogMixin:
         outcome = SimpleQueue()
         visible_metrics = None
 
-        def compute():
+        def compute() -> None:
             try:
                 outcome.put((True, work(control)))
             except Exception as exc:
                 outcome.put((False, str(exc)))
 
-        def finish():
+        def finish() -> None:
             nonlocal visible_metrics
             try:
                 ok, value = outcome.get_nowait()
@@ -182,7 +183,7 @@ class SearchDialogMixin:
                 candidate = control.best
                 if candidate is not None:
                     layout, _ = candidate
-                    metrics = f"{layout.used_length / 1000:.3f} m", f"%{layout.utilization * 100:.2f}"
+                    metrics = f"{layout.used_length / 1000:.3f} m", f"{layout.utilization * 100:.2f}%"
                     if metrics != visible_metrics:
                         visible_metrics = metrics
                         labels["length"].config(text=metrics[0])
@@ -191,11 +192,11 @@ class SearchDialogMixin:
                         self.draw_workspace()
                 if control.stop.is_set():
                     stop.state(["disabled"])
-                    status.config(text="Arama durduruluyor…")
+                    status.config(text="Stopping the search…")
                 elif not remaining:
-                    status.config(text="Son geçerli yerleşim kontrol ediliyor…")
+                    status.config(text="Checking the final valid layout…")
                 else:
-                    status.config(text=f"Deneme {control.attempts}")
+                    status.config(text=f"Attempt {control.attempts}")
                 self.root.after(200, finish)
                 return
             progress.destroy()
@@ -211,6 +212,6 @@ class SearchDialogMixin:
         self.root.after(60, finish)
 
     @staticmethod
-    def clock_text(seconds):
+    def clock_text(seconds: float) -> str:
         minutes, remainder = divmod(math.ceil(seconds), 60)
         return f"{minutes:02d}:{remainder:02d}"

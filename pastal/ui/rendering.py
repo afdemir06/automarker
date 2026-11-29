@@ -1,24 +1,26 @@
 from __future__ import annotations
+import tkinter as tk
+from typing import Any
 
 from collections import Counter
 from pastal.config import CARD_HEADER, CARD_ROW, CARD_WIDTH, PALETTE
 from pastal.geometry.transforms import ink_angle
-from pastal.models import Placement
+from pastal.models import Piece, Placement
 from pastal.visuals import size_colors, size_dividers
 from pastal.workspace.inventory import card_group_marks, card_inventory, card_slot, inventory_key
 
 
 class RenderingMixin:
-    def draw_cards(self):
+    def draw_cards(self) -> None:
         self.card_header.delete("all")
         self.card_canvas.delete("all")
         self.card_items = []
         self.card_columns = card_inventory(self.pieces, self.included_rows)
         if not self.card_columns:
             self.card_panel.pack_forget()
-            self.gallery_title.config(text="Kalıp seçilmedi. Başlamak için Kalıpları seç… düğmesini kullanın.")
+            self.gallery_title.config(text="No piece selected. Use Select pieces… to begin.")
             return
-        self.gallery_title.config(text="Kalıp kartları · Beden satırına çift tıklayarak pastala ekleyin.")
+        self.gallery_title.config(text="Piece cards · Double-click a size row to add it to the marker.")
         self.card_panel.pack(fill="x", pady=(3, 0))
         colors = size_colors((), (self.pieces[row].size for row in self.included_rows))
         width = len(self.card_columns) * CARD_WIDTH
@@ -55,14 +57,14 @@ class RenderingMixin:
         self.card_canvas.yview_moveto(0)
         self.refresh_card_inventory()
 
-    def sync_card_header(self, scrollbar, first, last):
+    def sync_card_header(self, scrollbar: Any, first: str, last: str) -> None:
         scrollbar.set(first, last)
         self.card_header.xview_moveto(first)
 
-    def placed_card_counts(self):
+    def placed_card_counts(self) -> dict:
         return Counter(inventory_key(pl.piece, pl.kind) for pl in self.workspace)
 
-    def refresh_card_inventory(self):
+    def refresh_card_inventory(self) -> None:
         if not self.card_items:
             return
         placed = self.placed_card_counts()
@@ -72,9 +74,9 @@ class RenderingMixin:
             self.card_canvas.itemconfigure(dot, fill="#cbd3db" if used else color)
             self.card_canvas.itemconfigure(label, text=size + ("*" if (key, ordinal) in marks else ""),
                                            fill="#627183" if used else "#243447")
-            self.card_canvas.itemconfigure(detail, text="✓" if used else "" if rotation == "Yok" else f"{rotation}°")
+            self.card_canvas.itemconfigure(detail, text="✓" if used else "" if rotation == "None" else f"{rotation}°")
 
-    def open_card_slot(self, event):
+    def open_card_slot(self, event: tk.Event) -> None:
         column = int(self.card_canvas.canvasx(event.x) // CARD_WIDTH)
         line = int(self.card_canvas.canvasy(event.y) // CARD_ROW)
         slot = card_slot(self.card_columns, column, line)
@@ -83,7 +85,7 @@ class RenderingMixin:
             if ordinal >= self.placed_card_counts()[inventory_key(self.pieces[row], kind)]:
                 self.show_copy(row, kind)
 
-    def open_card_heading(self, event):
+    def open_card_heading(self, event: tk.Event) -> None:
         column = int(self.card_header.canvasx(event.x) // CARD_WIDTH)
         if not 0 <= column < len(self.card_columns):
             return
@@ -94,21 +96,21 @@ class RenderingMixin:
                 self.show_copy(row, kind)
                 break
 
-    def draw_card_outline(self, piece, kind, area):
+    def draw_card_outline(self, piece: Piece, kind: str, area: tuple[float, float, float, float]) -> None:
         x1, y1, x2, y2 = area
         scale = min((x2 - x1) / piece.width, (y2 - y1) / piece.height)
         offset_x = (x1 + x2 - piece.width * scale) / 2
         offset_y = (y1 + y2 + piece.height * scale) / 2
         copy = Placement(piece, 1, 0, 0, kind)
 
-        def screen(point):
+        def screen(point: tuple[float, float]) -> tuple[float, float]:
             x, y = point
             return offset_x + x * scale, offset_y - y * scale
 
         points = [coord for point in copy.contour for coord in screen(point)]
         self.card_header.create_polygon(points, fill="#fff", outline="#293647")
 
-    def draw_placement(self, canvas, placement, screen, scale, tags=(), color=None, selected=False):
+    def draw_placement(self, canvas: tk.Canvas, placement: Placement, screen: Any, scale: float, tags: tuple[str, ...]=(), color: str | None=None, selected: bool=False) -> None:
         piece = placement.piece
         points = [coord for point in placement.contour for coord in screen(point)]
         canvas.create_polygon(points, fill=color or PALETTE[placement.kind],
@@ -130,7 +132,7 @@ class RenderingMixin:
                                    angle=ink_angle(placement, point, angle), fill="#203447",
                                    font=("Segoe UI", -max(2, round(height * scale))), tags=tags)
 
-    def draw_workspace(self):
+    def draw_workspace(self) -> None:
         canvas = self.canvases[0]
         if self.search_preview:
             layout, links = self.search_preview
@@ -151,12 +153,12 @@ class RenderingMixin:
                                       max(canvas.winfo_height(), 72 + width * scale))
         canvas.configure(scrollregion=(0, 0, *self.workspace_scroll_size))
 
-        def screen(point):
+        def screen(point: tuple[float, float]) -> tuple[float, float]:
             return self.workspace_point(point, width)
 
         if not placements:
             self.layout_stat_labels[0].config(
-                text=f"Yakınlaştırma %{self.zoom * 100:.0f} · Eklemek için kalıp kartına çift tıklayın.")
+                text=f"Zoom {self.zoom * 100:.0f}% · Double-click a piece card to add it.")
             return
         canvas.create_rectangle(*screen((0, width)), *screen((length, 0)),
                                 outline="#222", fill="#fffdf5")
@@ -177,24 +179,24 @@ class RenderingMixin:
             canvas.create_line(*screen((x, width)), *screen((x, 0)), fill="#52677c",
                                dash=(4, 3), width=2)
         canvas.create_line(*screen((extent, width)), *screen((extent, 0)), fill="#a83e26", width=3)
-        canvas.create_text(*screen((extent, width + 14 / scale)), text="Bitiş", fill="#a83e26",
+        canvas.create_text(*screen((extent, width + 14 / scale)), text="Finish", fill="#a83e26",
                            anchor="e", font=("Segoe UI", 9, "bold"))
         if not self.search_preview:
             self.draw_drag_preview()
         total_area = sum(pl.piece.area for pl in placements)
         used = total_area / (width * extent)
-        status = (f"{len(placements)} kalıp · Kullanılan boy {extent / 1000:.3f} / {length / 1000:g} m"
-                  f" · Kullanım %{used * 100:.1f} · Yakınlaştırma %{self.zoom * 100:.0f}")
+        status = (f"{len(placements)} pieces · Used length {extent / 1000:.3f} / {length / 1000:g} m"
+                  f" · Utilization {used * 100:.1f}% · Zoom {self.zoom * 100:.0f}%")
         if extent > length + 1e-8 or high > width + 1e-8:
-            status += " · Kumaş sınırı aşıldı"
+            status += " · Fabric boundary exceeded"
         self.layout_stat_labels[0].config(text=status)
 
-    def workspace_point(self, point, width):
+    def workspace_point(self, point: tuple[float, float], width: float) -> tuple[float, float]:
         x, y = point
         return 28 + x * self.workspace_scale, 44 + (width - y) * self.workspace_scale
 
-    def workspace_colors(self):
+    def workspace_colors(self) -> dict:
         return size_colors(self.workspace, (self.pieces[row].size for row in self.included_rows))
 
-    def resize_canvas(self, index):
+    def resize_canvas(self, index: int) -> None:
         self.draw_workspace()

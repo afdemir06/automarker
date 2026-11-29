@@ -19,7 +19,7 @@ class Piece:
     normal: int = 1
     mirror_x: int = 0
     mirror_y: int = 0
-    rotation: str = "Yok"
+    rotation: str = "None"
     grainline: tuple | None = None
     guides: tuple = ()
     inner_paths: tuple = ()
@@ -50,7 +50,7 @@ class Piece:
         return polygon_area(self.vertices)
 
     @property
-    def counts(self):
+    def counts(self) -> tuple[int, int, int]:
         return self.normal, self.mirror_x, self.mirror_y
 
 
@@ -69,7 +69,7 @@ class RotatedContour:
     angle: int
 
     @cached_property
-    def matrix(self):
+    def matrix(self) -> tuple[float, float]:
         radians = math.radians(self.angle)
         cosine, sine = math.cos(radians), math.sin(radians)
         if self.angle % 90 == 0:
@@ -77,27 +77,27 @@ class RotatedContour:
         return cosine, sine
 
     @cached_property
-    def pivot(self):
+    def pivot(self) -> tuple[float, float]:
         if self.piece.grainline is None:
             return 0.0, 0.0
         return tuple((a + b) / 2 for a, b in zip(*self.piece.grainline))
 
-    def rotate(self, point):
+    def rotate(self, point: tuple[float, float]) -> tuple[float, float]:
         x, y = (value - axis for value, axis in zip(point, self.pivot))
         cosine, sine = self.matrix
         return cosine * x - sine * y, sine * x + cosine * y
 
     @cached_property
-    def bbox(self):
+    def bbox(self) -> tuple[float, float, float, float]:
         x, y = zip(*(self.rotate(point) for point in self.piece.vertices))
         return min(x), min(y), max(x), max(y)
 
     @cached_property
-    def width(self):
+    def width(self) -> float:
         return self.bbox[2] - self.bbox[0]
 
     @cached_property
-    def height(self):
+    def height(self) -> float:
         return self.bbox[3] - self.bbox[1]
 
 
@@ -111,10 +111,10 @@ class Placement:
     angle: int = 0
 
     @cached_property
-    def shape(self):
+    def shape(self) -> RotatedContour:
         return RotatedContour(self.piece, self.angle)
 
-    def transform(self, point):
+    def transform(self, point: tuple[float, float]) -> tuple[float, float]:
         min_x, min_y, max_x, max_y = self.shape.bbox
         px, py = self.shape.rotate(point)
         return (
@@ -123,7 +123,7 @@ class Placement:
         )
 
     @cached_property
-    def contour(self):
+    def contour(self) -> list[tuple[float, float]]:
         return [self.transform(point) for point in self.piece.vertices]
 
 
@@ -158,7 +158,7 @@ class StylePart:
     mirror_y: int
 
     @property
-    def counts(self):
+    def counts(self) -> tuple[int, int, int]:
         return self.normal, 0, self.mirror_y
 
 

@@ -1,10 +1,12 @@
 from __future__ import annotations
+from pastal.models import Placement
+from collections.abc import Iterable
 
 import math
 import colorsys
 
 
-def size_colors(placements, known_sizes=()):
+def size_colors(placements: Iterable[Placement], known_sizes: Iterable[int | str]=()) -> dict[str, str]:
     sizes = sorted({str(pl.piece.size) for pl in placements} | {str(size) for size in known_sizes})
     return {
         size: "#%02x%02x%02x" % tuple(round(channel * 255) for channel in
@@ -13,7 +15,7 @@ def size_colors(placements, known_sizes=()):
     }
 
 
-def size_dividers(placements):
+def size_dividers(placements: list[Placement]) -> list[float]:
     spans = {}
     for pl in placements:
         label = pl.piece.size_group or str(pl.piece.size)

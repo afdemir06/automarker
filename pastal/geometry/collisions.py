@@ -1,9 +1,10 @@
 from __future__ import annotations
+from pastal.models import Placement
 
 from pastal.geometry.polygons import edges, point_segment_distance, polygons_overlap
 
 
-def find_collisions(placements):
+def find_collisions(placements: list[Placement]) -> list[tuple[str, str]]:
     collisions = []
     active = []
     for current in sorted(placements, key=lambda pl: pl.x):
@@ -18,11 +19,11 @@ def find_collisions(placements):
     return collisions
 
 
-def placement_label(placement):
+def placement_label(placement: Placement) -> str:
     return f"{placement.piece.name} / {placement.piece.size} · {placement.kind}{placement.instance_no} · {placement.angle}°"
 
 
-def can_place(candidate, placements, length, width, gap):
+def can_place(candidate: Placement, placements: list[Placement], length: float, width: float, gap: float) -> bool:
     right = candidate.x + candidate.shape.width
     top = candidate.y + candidate.shape.height
     if min(candidate.x, candidate.y) < -1e-8 or right > length + 1e-8 or top > width + 1e-8:

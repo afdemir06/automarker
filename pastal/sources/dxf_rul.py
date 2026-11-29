@@ -24,7 +24,7 @@ def load_dxf_rul(dxf_path: Path, rul_path: Path) -> DxfRulLoad:
     pieces = [unfold_piece(piece) for piece in pieces]
     rul = parse_rul(rul_path)
     if not pieces or any(piece.size != rul.sample_size for piece in pieces):
-        raise ParseError("DXF parça bedenleri RUL numune bedeniyle uyuşmuyor.")
+        raise ParseError("DXF piece sizes do not match the RUL sample size.")
     if labels != set(rul.rules):
-        raise ParseError("DXF etiketleri ile RUL kural numaraları uyuşmuyor.")
+        raise ParseError("DXF labels do not match RUL rule numbers.")
     return DxfRulLoad(pieces, rul, labels, diagnostics)

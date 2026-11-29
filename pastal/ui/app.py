@@ -19,7 +19,7 @@ from pastal.ui.search_dialog import SearchDialogMixin
 
 
 class MarkerApp(SourceDialogsMixin, PieceEditorMixin, WorkspaceCanvasMixin, RenderingMixin, SearchDialogMixin):
-    def __init__(self, root: tk.Tk):
+    def __init__(self, root: tk.Tk) -> None:
         self.root = root
         self.root.title(APP_TITLE)
         self.root.geometry("1380x900")
@@ -54,31 +54,31 @@ class MarkerApp(SourceDialogsMixin, PieceEditorMixin, WorkspaceCanvasMixin, Rend
         self._build_ui()
         self.load_sources(show_errors=True)
 
-    def _build_ui(self):
+    def _build_ui(self) -> None:
         top = ttk.Frame(self.root, padding=(10, 8))
         top.pack(fill="x")
-        ttk.Label(top, text="ASSYST PASTAL PROTOTİPİ", font=("Segoe UI", 16, "bold")).pack(side="left")
+        ttk.Label(top, text="ASSYST MARKER PROTOTYPE", font=("Segoe UI", 16, "bold")).pack(side="left")
         ttk.Label(top, text="Varyant C · v0.16", foreground="#514aca").pack(side="left", padx=18)
         filebar = ttk.Frame(self.root, padding=(10, 0, 10, 8))
         filebar.pack(fill="x")
-        ttk.Button(filebar, text="DXF ve RUL seç", command=self.choose_sources).pack(side="left")
-        ttk.Button(filebar, text="Assyst DPE seç…", command=self.choose_dpe).pack(side="left", padx=5)
-        ttk.Button(filebar, text="PLT dosyasını incele", command=self.inspect_plt).pack(side="left", padx=5)
-        ttk.Button(filebar, text="Kalıpları seç…", command=self.open_piece_picker).pack(side="left", padx=5)
-        ttk.Button(filebar, text="Örnek SVG seç…", command=self.choose_reference).pack(side="left", padx=5)
-        self.file_status = ttk.Label(filebar, text="Dosyalar yükleniyor…", foreground="#555")
+        ttk.Button(filebar, text="Select DXF and RUL", command=self.choose_sources).pack(side="left")
+        ttk.Button(filebar, text="Select Assyst DPE…", command=self.choose_dpe).pack(side="left", padx=5)
+        ttk.Button(filebar, text="Inspect PLT file", command=self.inspect_plt).pack(side="left", padx=5)
+        ttk.Button(filebar, text="Select pieces…", command=self.open_piece_picker).pack(side="left", padx=5)
+        ttk.Button(filebar, text="Select reference SVG…", command=self.choose_reference).pack(side="left", padx=5)
+        self.file_status = ttk.Label(filebar, text="Loading files…", foreground="#555")
         self.file_status.pack(side="left", padx=12)
 
         warning = ttk.Label(
             self.root,
-            text="ÖNEMLİ: Layer 1 yalnızca dış kontur ADAYIDIR; Assyst ekranında doğrulanmadı. DXF Quantity sadece kaynak bilgidir ve üretim adedine aktarılmaz. Adetler kalıp ve beden bazında pastal toplamıdır. Paket örneği beden 40; serileme kapalı.",
+            text="IMPORTANT: Layer 1 is only an outer-contour candidate; it has not been verified in Assyst. DXF Quantity is source metadata and is not used as the production count. Quantities are marker totals per piece and size. The sample package uses size 40; grading is unavailable.",
             wraplength=1320, justify="left", foreground="#8a3b00", padding=(10, 5)
         )
         warning.pack(fill="x")
 
         gallery = ttk.Frame(self.root, padding=(10, 4))
         gallery.pack(fill="x")
-        self.gallery_title = ttk.Label(gallery, text="Kalıp seçilmedi. Başlamak için Kalıpları seç… düğmesini kullanın.")
+        self.gallery_title = ttk.Label(gallery, text="No piece selected. Use Select pieces… to begin.")
         self.gallery_title.pack(anchor="w")
         self.card_panel = ttk.Frame(gallery)
         self.card_panel.columnconfigure(0, weight=1)
@@ -105,7 +105,7 @@ class MarkerApp(SourceDialogsMixin, PieceEditorMixin, WorkspaceCanvasMixin, Rend
         main.add(center, weight=5)
         main.add(right, weight=2)
 
-        ttk.Label(center, text="Pastal önizlemesi", font=("Segoe UI", 11, "bold")).pack(anchor="w")
+        ttk.Label(center, text="Marker preview", font=("Segoe UI", 11, "bold")).pack(anchor="w")
         viewport = ttk.Frame(center)
         viewport.pack(fill="both", expand=True)
         canvas = tk.Canvas(viewport, background="#f6f6f6", highlightthickness=0)
@@ -125,22 +125,22 @@ class MarkerApp(SourceDialogsMixin, PieceEditorMixin, WorkspaceCanvasMixin, Rend
         canvas.bind("<Double-Button-1>", self.remove_piece)
         canvas.bind("<MouseWheel>", self.zoom_workspace)
         canvas.bind("<Button-3>", self.open_workspace_menu)
-        stat = ttk.Label(center, text="Henüz pastal üretilmedi.", padding=6)
+        stat = ttk.Label(center, text="No marker has been generated yet.", padding=6)
         stat.pack(fill="x")
         self.canvases.append(canvas)
         self.layout_stat_labels.append(stat)
         canvas.bind("<Configure>", lambda _event: self.resize_canvas(0))
 
-        ttk.Label(right, text="Üretim ve kumaş bilgileri", font=("Segoe UI", 11, "bold")).pack(anchor="w")
+        ttk.Label(right, text="Production and fabric settings", font=("Segoe UI", 11, "bold")).pack(anchor="w")
         ttk.Separator(right).pack(fill="x", pady=10)
-        ttk.Label(right, text="Kumaş eni (mm)").pack(anchor="w")
+        ttk.Label(right, text="Fabric width (mm)").pack(anchor="w")
         self.width_var = tk.StringVar(value="1500")
         ttk.Entry(right, textvariable=self.width_var, width=12).pack(anchor="w", pady=(2, 7))
-        ttk.Label(right, text="Kumaş boyu (m)").pack(anchor="w")
+        ttk.Label(right, text="Fabric length (m)").pack(anchor="w")
         self.length_var = tk.StringVar(value="50")
         ttk.Spinbox(right, from_=1, to=100, increment=1, textvariable=self.length_var,
                     width=10).pack(anchor="w", pady=(2, 7))
-        ttk.Label(right, text="Parçalar arası boşluk (mm)").pack(anchor="w")
+        ttk.Label(right, text="Gap between pieces (mm)").pack(anchor="w")
         self.gap_var = tk.StringVar(value="5")
         ttk.Entry(right, textvariable=self.gap_var, width=12).pack(anchor="w", pady=(2, 7))
         self.fabric_fields = self.length_var, self.width_var, self.gap_var
@@ -149,25 +149,25 @@ class MarkerApp(SourceDialogsMixin, PieceEditorMixin, WorkspaceCanvasMixin, Rend
             if isinstance(entry, (ttk.Entry, ttk.Spinbox)):
                 entry.bind("<Return>", self.refresh_fabric)
                 entry.bind("<FocusOut>", self.refresh_fabric)
-        ttk.Button(right, text="En iyi pastalı oluştur", command=self.generate_layouts).pack(fill="x", pady=(8, 4))
-        ttk.Label(right, text="Yerleştirme süresi (dakika)").pack(anchor="w")
+        ttk.Button(right, text="Generate best marker", command=self.generate_layouts).pack(fill="x", pady=(8, 4))
+        ttk.Label(right, text="Placement time (minutes)").pack(anchor="w")
         self.search_var = tk.StringVar(value="1")
         ttk.Spinbox(right, from_=1, to=60, textvariable=self.search_var, width=8).pack(anchor="w")
         self.keep_angles_var = tk.BooleanVar(value=True)
-        ttk.Checkbutton(right, text="Mevcut açıları koru", variable=self.keep_angles_var).pack(anchor="w")
-        ttk.Button(right, text="Mevcut pastalı iyileştir", command=self.improve_workspace).pack(fill="x", pady=4)
-        ttk.Button(right, text="Pastalı SVG kaydet", command=self.export_svg).pack(fill="x", pady=4)
+        ttk.Checkbutton(right, text="Keep current angles", variable=self.keep_angles_var).pack(anchor="w")
+        ttk.Button(right, text="Improve current marker", command=self.improve_workspace).pack(fill="x", pady=4)
+        ttk.Button(right, text="Save marker as SVG", command=self.export_svg).pack(fill="x", pady=4)
         self.reference_status = ttk.Label(right, text="", wraplength=245)
         self.reference_status.pack(anchor="w")
-        ttk.Label(right, text="Ctrl+tık seçer · sağ tık grup ve geri gönderme menüsünü açar",
+        ttk.Label(right, text="Ctrl+click selects · right-click opens group and return options",
                   wraplength=240, justify="left").pack(anchor="w", pady=4)
         ttk.Separator(right).pack(fill="x", pady=10)
-        ttk.Label(right, text="Kontrol durumu", font=("Segoe UI", 10, "bold")).pack(anchor="w")
-        self.validation_label = ttk.Label(right, text="Dosyalar bekleniyor.", wraplength=250, justify="left")
+        ttk.Label(right, text="Validation status", font=("Segoe UI", 10, "bold")).pack(anchor="w")
+        self.validation_label = ttk.Label(right, text="Waiting for files.", wraplength=250, justify="left")
         self.validation_label.pack(fill="x", pady=5)
-        ttk.Label(right, text="Not: SVG yalnızca görsel kontrol içindir; Assyst'e geri aktarım dosyası değildir.", wraplength=250, foreground="#8a3b00").pack(anchor="w", pady=8)
+        ttk.Label(right, text="Note: SVG is for visual review only; it is not an Assyst import file.", wraplength=250, foreground="#8a3b00").pack(anchor="w", pady=8)
 
-    def clear_layouts(self):
+    def clear_layouts(self) -> None:
         self.workspace = []
         self.locked.clear()
         self.links.clear()
@@ -178,24 +178,24 @@ class MarkerApp(SourceDialogsMixin, PieceEditorMixin, WorkspaceCanvasMixin, Rend
         self.search_preview = None
         for canvas, status in zip(self.canvases, self.layout_stat_labels):
             canvas.delete("all")
-            status.config(text="Pastal oluşturmayı bekliyor.")
+            status.config(text="Waiting to generate a marker.")
 
-    def fabric(self):
+    def fabric(self) -> tuple[float, float, float]:
         length = fabric_length_mm(self.length_var.get())
         width = float(self.width_var.get().replace(",", "."))
         gap = float(self.gap_var.get().replace(",", "."))
         if not math.isfinite(width) or width <= 0 or not math.isfinite(gap) or gap < 0:
-            raise ValueError("Kumaş eni pozitif, aralık sıfır veya pozitif olmalı.")
+            raise ValueError("Fabric width must be positive, and gap must be nonnegative.")
         return length, width, gap
 
-    def refresh_fabric(self, _event=None):
+    def refresh_fabric(self, _event: tk.Event | None=None) -> None:
         edited = tuple(field.get() for field in self.fabric_fields)
         if edited == self.accepted_fabric:
             return
         try:
             bounds = self.fabric()
             if any(not can_place(pl, self.workspace, *bounds) for pl in self.workspace):
-                raise ValueError("Yeni kumaş sınırı veya aralığı mevcut kalıplara uymuyor.")
+                raise ValueError("The new fabric bounds or gap do not fit the current pieces.")
         except ValueError as exc:
             for field, value in zip(self.fabric_fields, self.accepted_fabric):
                 field.set(value)
@@ -204,7 +204,7 @@ class MarkerApp(SourceDialogsMixin, PieceEditorMixin, WorkspaceCanvasMixin, Rend
         self.accepted_fabric = edited
         self.draw_workspace()
 
-    def update_validation(self):
+    def update_validation(self) -> None:
         if not self.rul:
             return
         expected_ids = set(self.rul.rules)
@@ -213,38 +213,38 @@ class MarkerApp(SourceDialogsMixin, PieceEditorMixin, WorkspaceCanvasMixin, Rend
         sample_zero = all(abs(v[2 * sample_index]) < 1e-8 and abs(v[2 * sample_index + 1]) < 1e-8 for v in self.rul.rules.values())
         closed = self.dxf_diagnostics["closed_layer1_contours"] == len(self.pieces)
         self.validation_label.config(
-            text=(f"DXF blok/parça: {len(self.pieces)}/{self.dxf_diagnostics['block_count']}\n"
-                  f"Layer 1 aday konturları kapalı: {'Evet' if closed else 'Hayır'} (kesim hattı teyitsiz)\n"
-                  f"RUL kuralı: {len(self.rul.rules)}\n"
-                  f"DXF-RUL etiket eşleşmesi: {str(len(expected_ids)) + '/' + str(len(expected_ids)) if ids_ok else 'Kontrol gerekli'}\n"
-                  f"Dış kontur köşelerinde birebir etiket: {self.dxf_diagnostics['mapped_outer_vertices']}/{self.dxf_diagnostics['all_vertices']}\n"
-                  f"Etiketsiz dış kontur köşesi: {self.dxf_diagnostics['unmapped_outer_vertices']}\n"
-                  f"Numune beden: {self.rul.sample_size} • numune deltaları sıfır: {'Evet' if sample_zero else 'Hayır'}\n"
-                  f"Bedenler: {self.rul.sizes[0]}–{self.rul.sizes[-1]}\n"
-                  f"Birim: {self.rul.units}\n\n"
-                  "Serileme uygulanmıyor; yalnızca numune beden geometrisi kullanılır.")
+            text=(f"DXF blocks/pieces: {len(self.pieces)}/{self.dxf_diagnostics['block_count']}\n"
+                  f"Layer 1 candidate contours closed: {'Yes' if closed else 'No'} (cutting line unverified)\n"
+                  f"RUL rules: {len(self.rul.rules)}\n"
+                  f"DXF-RUL label match: {str(len(expected_ids)) + '/' + str(len(expected_ids)) if ids_ok else 'Review required'}\n"
+                  f"Outer contour vertices with exact labels: {self.dxf_diagnostics['mapped_outer_vertices']}/{self.dxf_diagnostics['all_vertices']}\n"
+                  f"Unlabeled outer contour vertices: {self.dxf_diagnostics['unmapped_outer_vertices']}\n"
+                  f"Sample size: {self.rul.sample_size} • sample deltas zero: {'Yes' if sample_zero else 'No'}\n"
+                  f"Sizes: {self.rul.sizes[0]}–{self.rul.sizes[-1]}\n"
+                  f"Units: {self.rul.units}\n\n"
+                  "Grading is not implemented; only sample-size geometry is used.")
         )
 
-    def export_svg(self):
+    def export_svg(self) -> None:
         if not self.workspace:
-            messagebox.showinfo("Pastal yok", "Önce kalıp ekleyin veya pastal oluşturun.")
+            messagebox.showinfo("No marker", "Add a piece or generate a marker first.")
             return
         try:
             length, width, gap = self.fabric()
             if any(not can_place(pl, self.workspace, length, width, gap) for pl in self.workspace):
-                raise ValueError("Kalıplar kumaş sınırına veya aralık ayarına uymuyor.")
+                raise ValueError("Pieces do not fit the fabric bounds or gap setting.")
         except ValueError as exc:
-            messagebox.showwarning("Pastal kaydedilemedi", str(exc))
+            messagebox.showwarning("Marker could not be saved", str(exc))
             return
         extent = max(pl.x + pl.shape.width for pl in self.workspace)
         area = sum(pl.piece.area for pl in self.workspace)
-        layout = Layout("Önizleme", self.workspace, width, extent, area, area / (extent * width), [])
-        path = filedialog.asksaveasfilename(title="SVG pastal önizlemesini kaydet", defaultextension=".svg", filetypes=[("SVG", "*.svg")], initialfile="pastal.svg")
+        layout = Layout("Preview", self.workspace, width, extent, area, area / (extent * width), [])
+        path = filedialog.asksaveasfilename(title="Save marker SVG preview", defaultextension=".svg", filetypes=[("SVG", "*.svg")], initialfile="pastal.svg")
         if not path:
             return
         try:
             save_svg(layout, Path(path), gap=gap, colors=self.workspace_colors(), links=self.links)
         except OSError as exc:
-            messagebox.showerror("SVG kaydedilemedi", str(exc))
+            messagebox.showerror("SVG could not be saved", str(exc))
             return
-        messagebox.showinfo("SVG kaydedildi", "SVG görseli kaydedildi.")
+        messagebox.showinfo("SVG saved", "The SVG preview was saved.")
