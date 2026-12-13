@@ -2,6 +2,8 @@ from __future__ import annotations
 from typing import Any
 import tkinter as tk
 from collections import Counter
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -18,7 +20,9 @@ try:
         assert app.length_var.get() == "50"
         assert not app.card_columns
         assert not app.card_panel.winfo_ismapped()
-        assert not app.canvases[0].find_all()
+        assert app.canvases[0].find_withtag("fabric")
+        assert app.top_ruler.find_all() and app.left_ruler.find_all()
+        assert app.marker_values["Y/T"].get() == "Y/T  0 / 0"
 
         app.open_piece_picker()
         root.update()
@@ -67,11 +71,20 @@ try:
         assert len(app.card_columns) == 5
         assert [len(slots) for _, _, slots in app.card_columns] == [1, 1, 1, 1, 1]
         assert len(app.card_items) == 5
-        assert not app.canvases[0].find_all()
+        assert not app.workspace
+        assert app.marker_values["Y/T"].get() == "Y/T  0 / 5"
+        assert [button.cget("text") for button in app.filter_buttons.winfo_children()] == ["Tümü", "40"]
+        app.filter_buttons.winfo_children()[1].invoke()
+        assert app.size_filter == "40" and len(app.card_columns) == 5
+        app.set_size_filter(None)
 
         for placed, index in enumerate((0, 1, 3), 1):
-            for time in (1000 + 1000 * index, 1100 + 1000 * index):
-                x, y = index * CARD_WIDTH + 25, 8
+            time = 1000 + 1000 * index
+            x, y = index * CARD_WIDTH + 25, 8
+            if index == 3:
+                app.card_canvas.event_generate("<ButtonPress-3>", x=x, y=y, time=time)
+                app.add_active_card()
+            else:
                 app.card_canvas.event_generate("<ButtonPress-1>", x=x, y=y, time=time)
                 app.card_canvas.event_generate("<ButtonRelease-1>", x=x, y=y, time=time + 10)
             root.update()
@@ -88,7 +101,9 @@ try:
         canvas.event_generate("<ButtonPress-1>", x=x, y=y, time=5000)
         canvas.event_generate("<ButtonRelease-1>", x=x, y=y, time=5010)
         assert app.workspace[0].angle == 0
-        app.rotate_piece(first.instance_no)
+        app.rotate_selection(90)
+        assert app.workspace[0].angle == 0
+        app.rotate_selection(180)
         assert app.workspace[0].angle == 180
         canvas.event_generate("<ButtonPress-1>", x=x, y=y, time=7000)
         canvas.event_generate("<B1-Motion>", x=x, y=y - 50, time=7100)
@@ -103,12 +118,41 @@ try:
             canvas.event_generate("<ButtonPress-1>", x=x, y=y, time=time)
             canvas.event_generate("<ButtonRelease-1>", x=x, y=y, time=time + 10)
         assert len(app.workspace) == 2
+        app.select_all_placed()
+        app.link_selected()
+        app.select_all_placed()
+        app.lock_selection()
+        app.return_unlocked()
+        assert len(app.workspace) == 2 and len(app.links) == 1
+        app.lock_selection()
+        app.unlink_selected()
+        app.generate_layouts(draft=True)
+        if app.search_window is not None:
+            root.wait_window(app.search_window)
+        assert Counter(p.kind for p in app.workspace) == {"S": 3, "X": 2}
         assert app.search_var.get() == "1" and app.search_seconds() == 60
         app.search_seconds = lambda: 0.05
         app.generate_layouts()
         if app.search_window is not None:
             root.wait_window(app.search_window)
         assert Counter(p.kind for p in app.workspace) == {"S": 3, "X": 2}
+        assert not app.footer_progress.winfo_ismapped()
+        assert app.marker_values["Y/T"].get() == "Y/T  5 / 5"
+        previous = list(app.workspace)
+        app.apply_fabric_settings("20", "1500", "5")
+        assert app.workspace == previous and app.fabric()[0] == 20_000
+        try:
+            app.apply_fabric_settings("20", "1", "5")
+        except ValueError:
+            assert app.workspace == previous and app.fabric()[1] == 1500
+        else:
+            raise AssertionError("Invalid fabric dimensions were applied")
+        with TemporaryDirectory() as directory:
+            svg = Path(directory) / "marker.svg"
+            with patch("tkinter.filedialog.asksaveasfilename", return_value=str(svg)), \
+                 patch("tkinter.messagebox.showinfo"):
+                app.export_svg()
+            assert svg.is_file() and "<svg" in svg.read_text(encoding="utf-8")
 
         app.open_piece_picker()
         app.set_pick("1", False)

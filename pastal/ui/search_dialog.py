@@ -20,15 +20,18 @@ from pastal.workspace.inventory import inventory_key, rebuild_inventory
 
 
 class SearchDialogMixin:
-    def generate_layouts(self) -> None:
+    def generate_layouts(self, *, draft: bool = False) -> None:
         if not self.pieces:
-            messagebox.showwarning("Files missing", "Load DXF/RUL or Assyst DPE first.")
+            messagebox.showwarning("Kaynak dosyası yok", "Önce DXF/RUL veya Assyst DPE açın.")
             return
         selected = [self.pieces[row] for row in sorted(self.included_rows)]
         if not any(any(piece.counts) for piece in selected):
-            messagebox.showwarning("No piece selected", "Choose pieces and quantities in Select pieces…")
+            messagebox.showwarning("Kalıp seçilmedi", "Kalıp Seç penceresinden kalıp ve adetleri belirleyin.")
             return
         if self.locked:
+            if draft:
+                messagebox.showwarning("Kilitli Kalıplar", "Taslak yerleşimi kurmak için kalıpların kilidini açın.")
+                return
             actual = Counter(inventory_key(pl.piece, pl.kind) for pl in self.workspace)
             expected = Counter({inventory_key(piece, kind): count for piece in selected
                                 for kind, count in zip(PALETTE, piece.counts) if count})
@@ -50,11 +53,11 @@ class SearchDialogMixin:
             return
         try:
             length, width, gap = self.fabric()
-            seconds = self.search_seconds()
+            seconds = 0 if draft else self.search_seconds()
         except ValueError as exc:
             messagebox.showerror("Marker could not be generated", str(exc))
             return
-        reference = self.reference
+        reference = None if draft else self.reference
         groups = [tuple(pl for pl in self.workspace if pl.instance_no in ids) for ids in self.links]
         groups.extend(self.returned_groups)
         if groups:
@@ -129,33 +132,44 @@ class SearchDialogMixin:
         self.run_search(improve, show_improvement, "Marker could not be improved", seconds)
 
     def run_search(self, work: Any, show_result: Any, error_title: str, seconds: float) -> None:
+        if self.search_window is not None:
+            return
         control = SearchControl(seconds)
         self.search_preview = None
+        self.search_progress.set(0)
+        self.footer_progress.configure(mode="determinate" if seconds else "indeterminate")
+        self.footer_progress.pack(side="right", padx=6)
+        if not seconds:
+            self.footer_progress.start(70)
         progress = tk.Toplevel(self.root)
         self.search_window = progress
-        progress.title("Searching for a marker")
+        progress.title("Yerleşim Araması" if seconds else "Taslak Yerleşim")
         progress.transient(self.root)
         progress.protocol("WM_DELETE_WINDOW", control.stop.set)
         metrics = ttk.Frame(progress, padding=(14, 11, 14, 0))
         metrics.pack(fill="x")
         labels = {}
         for row, (key, title, value) in enumerate((
-            ("total", "Set time", self.clock_text(seconds)),
-            ("elapsed", "Elapsed time", "00:00"),
-            ("remaining", "Remaining time", self.clock_text(seconds)),
-            ("length", "Marker length", "—"),
-            ("efficiency", "Marker efficiency", "—"),
+            ("total", "Ayrılan süre", self.clock_text(seconds) if seconds else "—"),
+            ("elapsed", "Geçen süre", "00:00"),
+            ("remaining", "Kalan süre", self.clock_text(seconds) if seconds else "—"),
+            ("length", "Pastal boyu", "—"),
+            ("efficiency", "Verim", "—"),
         )):
             ttk.Label(metrics, text=title).grid(row=row, column=0, sticky="w", padx=(0, 18), pady=2)
             label = ttk.Label(metrics, text=value, width=14, anchor="e")
             label.grid(row=row, column=1, sticky="e", pady=2)
             labels[key] = label
-        status = ttk.Label(progress, text="Comparing valid layouts…", padding=(14, 6), width=42)
+        status = ttk.Label(progress, text="Yerleşim hesaplanıyor…", padding=(14, 6), width=42)
         status.pack()
-        bar = ttk.Progressbar(progress, mode="determinate", length=275, maximum=seconds)
+        bar = ttk.Progressbar(progress, mode="determinate" if seconds else "indeterminate",
+                              length=275, maximum=100, variable=self.search_progress)
         bar.pack(padx=14, pady=(0, 10))
-        stop = ttk.Button(progress, text="Stop and show best result", command=control.stop.set)
-        stop.pack(pady=(0, 12))
+        stop = ttk.Button(progress, text="Durdur ve En İyi Sonucu Göster", command=control.stop.set)
+        if seconds:
+            stop.pack(pady=(0, 12))
+        else:
+            progress.protocol("WM_DELETE_WINDOW", progress.bell)
         progress.update_idletasks()
         popup_x = self.root.winfo_rootx() + max(0, self.root.winfo_width() - progress.winfo_reqwidth() - 16)
         popup_y = self.root.winfo_rooty() + 30
@@ -177,9 +191,11 @@ class SearchDialogMixin:
             except Empty:
                 remaining = math.ceil(control.remaining())
                 elapsed = math.floor(time.monotonic() - control.started)
-                bar.configure(value=min(seconds, elapsed))
+                if seconds:
+                    self.search_progress.set(min(100, (time.monotonic() - control.started) / seconds * 100))
                 labels["elapsed"].config(text=self.clock_text(elapsed))
-                labels["remaining"].config(text=self.clock_text(remaining))
+                if seconds:
+                    labels["remaining"].config(text=self.clock_text(remaining))
                 candidate = control.best
                 if candidate is not None:
                     layout, _ = candidate
@@ -192,14 +208,16 @@ class SearchDialogMixin:
                         self.draw_workspace()
                 if control.stop.is_set():
                     stop.state(["disabled"])
-                    status.config(text="Stopping the search…")
-                elif not remaining:
-                    status.config(text="Checking the final valid layout…")
-                else:
-                    status.config(text=f"Attempt {control.attempts}")
+                    status.config(text="Arama durduruluyor…")
+                elif seconds and not remaining:
+                    status.config(text="Son geçerli yerleşim kontrol ediliyor…")
+                elif seconds:
+                    status.config(text=f"Deneme {control.attempts}")
                 self.root.after(200, finish)
                 return
             progress.destroy()
+            self.footer_progress.stop()
+            self.footer_progress.pack_forget()
             self.search_window = None
             self.search_preview = None
             if ok:

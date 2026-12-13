@@ -23,7 +23,7 @@ class PieceEditorMixin:
         self.finish_cell = None
         dialog = tk.Toplevel(self.root)
         self.picker = dialog
-        dialog.title("Select pieces for the marker")
+        dialog.title("Kalıp Seç")
         dialog.transient(self.root)
         dialog.geometry("680x530")
         dialog.minsize(620, 400)
@@ -31,7 +31,7 @@ class PieceEditorMixin:
         dialog.bind("<Escape>", lambda _event: self.close_picker())
         content = ttk.Frame(dialog, padding=12)
         content.pack(fill="both", expand=True)
-        ttk.Label(content, text="Check Use to include a row. Double-click S, X, Y, or rotation cells to edit them.").pack(anchor="w")
+        ttk.Label(content, text="Satırı kullanmak için işaretleyin. Adet veya açı hücresini çift tıklayarak düzenleyin.").pack(anchor="w")
         table = ttk.Frame(content)
         table.pack(fill="both", expand=True, pady=8)
         columns = ("pick", *EDITABLE_FIELDS.values())
@@ -40,12 +40,12 @@ class PieceEditorMixin:
         self.piece_tree.configure(yscrollcommand=scroll.set)
         scroll.pack(side="right", fill="y")
         self.piece_tree.pack(side="left", fill="both", expand=True)
-        self.piece_tree.heading("#0", text="Piece")
+        self.piece_tree.heading("#0", text="Kalıp")
         self.piece_tree.column("#0", width=200)
         self.piece_tree.heading("pick", text="Kullan")
         self.piece_tree.column("pick", width=60, stretch=False, anchor="center")
         for label, key in EDITABLE_FIELDS.items():
-            self.piece_tree.heading(key, text=label)
+            self.piece_tree.heading(key, text="Dönüş Adımı" if key == "rotation" else label)
             self.piece_tree.column(key, width=95 if key == "rotation" else 55,
                                    anchor="center", stretch=False)
         for row, piece in enumerate(self.draft):
@@ -58,8 +58,8 @@ class PieceEditorMixin:
 
         bulk = ttk.Frame(content)
         bulk.pack(fill="x", pady=(0, 8))
-        ttk.Button(bulk, text="Mark", command=lambda: self.mark_rows(True)).pack(side="left")
-        ttk.Button(bulk, text="Unmark", command=lambda: self.mark_rows(False)).pack(side="left", padx=4)
+        ttk.Button(bulk, text="İşaretle", command=lambda: self.mark_rows(True)).pack(side="left")
+        ttk.Button(bulk, text="İşareti Kaldır", command=lambda: self.mark_rows(False)).pack(side="left", padx=4)
         self.bulk_field = ttk.Combobox(bulk, values=tuple(EDITABLE_FIELDS), state="readonly", width=12)
         self.bulk_field.set("Rotation step")
         self.bulk_field.pack(side="left", padx=(10, 0))
@@ -67,19 +67,19 @@ class PieceEditorMixin:
         self.bulk_value.pack(side="left", padx=4)
         self.bulk_field.bind("<<ComboboxSelected>>", self.update_bulk_value)
         self.update_bulk_value()
-        ttk.Button(bulk, text="Apply to selected", command=self.apply_bulk_edit).pack(side="left")
+        ttk.Button(bulk, text="Seçilenlere Uygula", command=self.apply_bulk_edit).pack(side="left")
 
         footer = ttk.Frame(content)
         footer.pack(fill="x")
-        ttk.Label(footer, text="Ctrl+A selects all rows.").pack(side="left")
-        ttk.Button(footer, text="Apply selection", command=self.confirm_picker).pack(side="right")
-        ttk.Button(footer, text="Cancel", command=self.close_picker).pack(side="right", padx=4)
+        ttk.Label(footer, text="Ctrl+A tüm satırları seçer.").pack(side="left")
+        ttk.Button(footer, text="Seçimi Uygula", command=self.confirm_picker).pack(side="right")
+        ttk.Button(footer, text="İptal", command=self.close_picker).pack(side="right", padx=4)
         dialog.grab_set()
         self.piece_tree.focus_set()
 
     def open_dpe_job_editor(self) -> None:
         dialog = tk.Toplevel(self.root)
-        dialog.title("Assyst DPE · Marker settings")
+        dialog.title("Assyst DPE · Kalıp ve Beden Adetleri")
         dialog.transient(self.root)
         dialog.geometry("1020x570")
         dialog.minsize(850, 440)
@@ -225,7 +225,6 @@ class PieceEditorMixin:
             previous_style = self.dpe_recipe[0] if self.dpe_recipe else None
             if not self.workspace and previous_style != selected:
                 self.width_var.set(f"{job.width:g}")
-                self.accepted_fabric = tuple(field.get() for field in self.fabric_fields)
             self.pieces = pieces
             self.included_rows = set(range(len(pieces)))
             self.dpe_recipe = selected, parts, sizes
@@ -238,8 +237,8 @@ class PieceEditorMixin:
         footer = ttk.Frame(main)
         footer.pack(fill="x", pady=(8, 0))
         ttk.Label(footer, text="A size ratio of 0 excludes that size. Create piece groups in the marker preview.").pack(side="left")
-        ttk.Button(footer, text="Apply", command=apply).pack(side="right")
-        ttk.Button(footer, text="Cancel", command=dialog.destroy).pack(side="right", padx=6)
+        ttk.Button(footer, text="Uygula", command=apply).pack(side="right")
+        ttk.Button(footer, text="İptal", command=dialog.destroy).pack(side="right", padx=6)
         style.set(self.dpe_recipe[0] if self.dpe_recipe else next(iter(self.dpe_jobs)))
         style.bind("<<ComboboxSelected>>", show_style)
         show_style()
@@ -276,6 +275,10 @@ class PieceEditorMixin:
 
     def confirm_picker(self) -> None:
         if not self.validate_open_cell():
+            return
+        if sum(sum(self.draft[row].counts) for row in self.draft_rows) > 2000:
+            messagebox.showwarning("Kalıp sınırı", "Bir pastal için en fazla 2.000 kalıp kopyası seçilebilir.",
+                                   parent=self.picker)
             return
         self.pieces = self.draft
         self.included_rows = self.draft_rows

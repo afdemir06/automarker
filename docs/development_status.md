@@ -7,11 +7,20 @@ Bu kayıt, 29 Kasım 2026 tarihinde diskteki çalışma ağacına göre güncell
 - DXF bloklarından katman 1 dış kontur adayı, metin bilgisi, çizgiler ve bazı iç işaretlerin okunması; RUL biçimi ve numune beden eşleşmesi kontrolü; desteklenen katlı parçanın açılması.
 - DXF/RUL çiftinin `sources.dxf_rul` içinde birlikte doğrulanması; kaynak yüklemesi başarısızsa önceki arayüz durumunun korunması; aynı DXF yeniden açıldığında seçimlerin `workspace.inventory` üzerinden geri yüklenmesi.
 - DPE ZIP içindeki desteklenen stil ve `layY` önizleme düzeninin okunması, stil eşleştirmesi ve beden asortisiyle parça üretimi; stil eşleşmezse tek önizleme konturlarının ayrı seçimi.
-- Kalıp kartında kopya başına sütun, S/X/Y adedi, izinli dönüş açıları, elle ekleme/taşıma/döndürme/geri gönderme, bağımsız bağlı gruplar ve kilitler.
+- Kalıp kartında kopya başına sütun, kaynak tabanlı beden filtresi, yerleşen/toplam sayısı, S/X/Y adedi ve izinli dönüş açıları. Karttan tek tıkla elle ekleme, taşıma, döndürme, geri gönderme, bağlı gruplar ve kilitler.
 - Başlangıç yerleşimi, süreli bağımsız ve gruplu arama, geçerli iyileşen adayların ilerleme penceresinde gösterilmesi.
 - Uyumlu örnek SVG'nin referans olarak okunması; yerleşimin görsel SVG olarak kaydedilmesi; PLT dosyasının komut ve koordinat özetinin gösterilmesi.
 - Komut satırında `--check` ve `--dpe-style`; `py -3` kullanılabilir değilse `python` komutuna geçen Windows başlatma betiği ve VS Code çalıştırma ayarı.
-- Python fonksiyonlarının parametre ve dönüş türleri kodda belirtilmiştir. Arayüz etiketleri, hata iletileri ve kod içi seçenek değerleri İngilizcedir; kaynak dosyalardaki örnek adlar ve bu adları eşleştiren kaynak değerleri korunmuştur. Önceki SVG çıktılarındaki dönmeme değeri referans okuyucuda kabul edilir.
+- Python fonksiyonlarının parametre ve dönüş türleri kodda belirtilmiştir. Ana ekran Türkçedir. Bazı diyalog alanları, hata iletileri ve kod içi değerler İngilizce kalır. Kaynak dosyalardaki örnek adlar ve eşleştirme değerleri korunmuştur. Önceki SVG çıktılarındaki dönmeme değeri referans okuyucuda kabul edilir.
+
+## 13 Aralık 2026 · Tkinter ana ekranı
+
+- Ana pencere Windows'ta ekranı kaplayarak açılır. Pencere önceki boyuta geri alındığında başlangıç ölçüsü 1380 × 900'dür.
+- `new_ui_plan.html` görsel referansıyla Türkçe menüler, üst ikon şeridi, kaynak bedenlerinden üretilen filtreler, solda tuval araçları, cm cetvelleri ve alt metrik çubuğu kuruldu. Tkinter bileşenleri HTML dosyasını çalışma zamanında okumaz. Dosya, kontur ve yerleştirme modülleri bu geçişte değiştirilmedi.
+- Kumaş alanları ve arama seçenekleri Pastal Kurulumu penceresinde. Kartı sağ tıklayıp aşağı oku kullanmak seçilen kopyayı ekler. Masadaki çift tıklama kopyayı geri gönderir. Kilitsiz toplu kaldırma, kilitli üyeli bağlı grupları korur. Sabit açı araçları mevcut kalıp ve grup izinlerini uygular.
+- Taslak Yerleşim mevcut başlangıç düzeni yolunu süreli iyileştirme bütçesi olmadan çalıştırır. Tam Yerleşim ve Mevcut Yerleşimi İyileştir mevcut aramayı kullanır. Alt çubuk geçen arama süresine göre ilerler. Arama penceresinde süreler ve durdurup en iyi sonucu gösterme komutu bulunur.
+- `[NOT YET IMPLEMENTED]` `.pt` proje kaydı, şablondaki diğer CAD/plotter aktarımları, PDF ve yazdırma, geri al/ileri al, masada envanteri değiştirerek aynalama, hizalama ve yeni büyük/küçük toplu yerleştirme komutları. Bu komutlar ilgili menülerde veya araç şeridinde pasiftir.
+- Bu geçişte 52 birim testi ve Tk 9.0.4 GUI kontrolü geçti. GUI kontrolü beden filtresi, karttan ekleme, açı izinleri, sürükleme, kilitli grup iadesi, taslak ve süreli yerleşim, kumaş sınırı doğrulaması ve SVG kaydını kapsadı. Python ve `run_windows.bat` üzerinden örnek öz denetim 17 kopyalı, çakışmasız düzen üretti. `[VERIFICATION REQUIRED]` HTML taslağına karşı görsel kabul.
 
 ## Doğrulama kaydı
 

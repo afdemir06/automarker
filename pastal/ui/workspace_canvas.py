@@ -7,7 +7,7 @@ from dataclasses import replace
 import tkinter as tk
 from tkinter import messagebox
 from pastal.config import PALETTE, ROTATIONS
-from pastal.geometry.collisions import can_place
+from pastal.geometry.collisions import can_place, find_collisions
 from pastal.geometry.transforms import copy_bounds, rotated_copy, rotated_group, translate_copies
 from pastal.models import Placement
 from pastal.workspace.editing import find_copy_position, snap_drop
@@ -65,10 +65,15 @@ class WorkspaceCanvasMixin:
 
     def press_piece(self, event: tk.Event) -> None:
         number = self.hit_piece(event)
+        canvas = self.canvases[0]
+        canvas.focus_set()
+        ids = self.group_for(number)
+        if ids != self.selected_copies:
+            self.selected_copies = set(ids)
+            self.draw_workspace()
         self.pointer = None
-        if number is not None and not self.group_for(number) & self.locked:
+        if number is not None and not ids & self.locked:
             original = next(pl for pl in self.workspace if pl.instance_no == number)
-            canvas = self.canvases[0]
             self.pointer = (original, (canvas.canvasx(event.x) - 28) / self.workspace_scale,
                             (canvas.canvasy(event.y) - 44) / self.workspace_scale, False)
 
@@ -134,21 +139,31 @@ class WorkspaceCanvasMixin:
                 self.draw_workspace()
                 self.layout_stat_labels[0].config(text="No nearby valid space was found.")
 
-    def rotate_piece(self, number: int) -> None:
+    def rotate_piece(self, number: int, degrees: int | None = None) -> None:
         ids = self.group_for(number)
         if ids & self.locked:
+            self.layout_stat_labels[0].config(text="Kilitli kalıp veya grup döndürülemez.")
             return
         members = [pl for pl in self.workspace if pl.instance_no in ids]
         if not members:
             return
         try:
+            if any(member.piece.rotation == "None" for member in members):
+                raise ValueError("Seçili kalıplardan biri dönmeye izin vermiyor.")
+            step = math.lcm(*(int(member.piece.rotation) for member in members))
+            if degrees is not None and degrees % step:
+                raise ValueError(f"Bu seçim {degrees}° dönüşe izin vermiyor. İzinli adım {step}°.")
+            turns = (degrees or step) // step
             if len(members) == 1:
-                if members[0].piece.rotation == "None":
-                    raise ValueError("Rotation is disabled for this piece.")
-                candidate = snap_drop(rotated_copy(members[0]), self.workspace, *self.fabric())
+                candidate = members[0]
+                for _ in range(turns):
+                    candidate = rotated_copy(candidate)
+                candidate = snap_drop(candidate, self.workspace, *self.fabric())
                 targets = [candidate] if candidate else None
             else:
-                rotated = rotated_group(members)
+                rotated = members
+                for _ in range(turns):
+                    rotated = rotated_group(rotated)
                 others = [pl for pl in self.workspace if pl.instance_no not in ids]
                 targets = snap_group(rotated, others, 0, 0, *self.fabric())
             if not targets:
@@ -174,6 +189,7 @@ class WorkspaceCanvasMixin:
         return next((group for group in self.links if number in group), frozenset({number}))
 
     def select_copy(self, event: tk.Event) -> str:
+        self.focus_workspace()
         self.pointer = None
         number = self.hit_piece(event)
         if number is not None:
@@ -185,23 +201,81 @@ class WorkspaceCanvasMixin:
             self.draw_workspace()
         return "break"
 
+    def focus_workspace(self) -> None:
+        self.canvases[0].focus_set()
+
+    def set_workspace_selection(self, numbers: set[int]) -> None:
+        self.selected_copies = numbers.copy()
+        for group in self.links:
+            if group & numbers:
+                self.selected_copies.update(group)
+        self.draw_workspace()
+
+    def select_all_placed(self) -> None:
+        self.set_workspace_selection({pl.instance_no for pl in self.workspace})
+
+    def select_similar_placed(self) -> None:
+        names = {pl.piece.name for pl in self.workspace if pl.instance_no in self.selected_copies}
+        if len(names) != 1:
+            self.layout_stat_labels[0].config(text="Önce bir kalıp türü seçin.")
+            return
+        self.set_workspace_selection({pl.instance_no for pl in self.workspace if pl.piece.name in names})
+
+    def rotate_selection(self, degrees: int) -> None:
+        if self.selected_copies:
+            number = min(self.selected_copies)
+            if self.group_for(number) == self.selected_copies:
+                self.rotate_piece(number, degrees)
+                return
+        self.layout_stat_labels[0].config(text="Döndürmek için bir kalıp veya bağlı grup seçin.")
+
+    def unlink_selected(self) -> None:
+        groups = [group for group in self.links if group & self.selected_copies]
+        if not groups:
+            self.layout_stat_labels[0].config(text="Çözmek için bağlı bir grup seçin.")
+            return
+        self.links = [group for group in self.links if group not in groups]
+        self.draw_workspace()
+
+    def lock_selection(self) -> None:
+        if not self.selected_copies:
+            self.layout_stat_labels[0].config(text="Kilitlemek için masada bir kalıp seçin.")
+            return
+        self.toggle_lock(self.selected_copies.copy())
+
+    def check_workspace(self) -> None:
+        if not self.workspace:
+            self.layout_stat_labels[0].config(text="Kontrol edilecek yerleşim yok.")
+            return
+        overlaps = find_collisions(self.workspace)
+        bounds = self.fabric()
+        invalid = sum(not can_place(pl, self.workspace, *bounds) for pl in self.workspace)
+        if invalid:
+            messagebox.showwarning("Yerleşim Kontrolü",
+                                   f"Örtüşen kalıp çifti: {len(overlaps)}\n"
+                                   f"Kontur, boşluk veya kumaş sınırı uymayan kopya: {invalid}",
+                                   parent=self.root)
+        else:
+            self.layout_stat_labels[0].config(text="Kontur, boşluk ve kumaş sınırı kontrolleri geçti.")
+
     def open_workspace_menu(self, event: tk.Event) -> str:
         number = self.hit_piece(event)
         menu = tk.Menu(self.root, tearoff=False)
-        menu.add_command(label="Link group", state="normal" if len(self.selected_copies) >= 2 else "disabled",
+        menu.add_command(label="Grup Kur", state="normal" if len(self.selected_copies) >= 2 else "disabled",
                          command=self.link_selected)
         ids = self.group_for(number)
-        menu.add_command(label="Unlink group", state="normal" if len(ids) > 1 else "disabled",
+        menu.add_command(label="Grup Çöz", state="normal" if len(ids) > 1 else "disabled",
                          command=lambda: self.unlink(ids))
         if number is not None:
-            menu.add_command(label="Rotate", state="disabled" if ids & self.locked else "normal",
+            menu.add_command(label="Döndür", state="disabled" if ids & self.locked else "normal",
                              command=lambda: self.rotate_piece(number))
-            menu.add_command(label="Unlock" if ids <= self.locked else "Lock",
+            menu.add_command(label="Kilidi Aç" if ids <= self.locked else "Kilitle",
                              command=lambda: self.toggle_lock(ids))
+            menu.add_command(label="Masadan Kaldır", state="disabled" if ids & self.locked else "normal",
+                             command=lambda: self.return_copies(set(ids)))
         menu.add_separator()
-        menu.add_command(label="Return all", command=lambda: self.return_copies(
-            {pl.instance_no for pl in self.workspace}))
-        menu.add_command(label="Return small pieces", command=self.return_small)
+        menu.add_command(label="Kilitli Olmayanları Kaldır", command=self.return_unlocked)
+        menu.add_command(label="Küçük Kalıpları Kaldır", command=self.return_small)
         try:
             menu.tk_popup(event.x_root, event.y_root)
         finally:
@@ -211,6 +285,7 @@ class WorkspaceCanvasMixin:
     def link_selected(self) -> None:
         selected = frozenset(self.selected_copies & {pl.instance_no for pl in self.workspace})
         if len(selected) < 2:
+            self.layout_stat_labels[0].config(text="Grup kurmak için en az iki kalıp seçin.")
             return
         if any(group & selected for group in self.links):
             messagebox.showwarning("Group could not be linked", "One selected piece is already linked to a group. "
@@ -250,11 +325,29 @@ class WorkspaceCanvasMixin:
         self.drag_preview = None
         self.draw_workspace()
 
+    def return_selected(self) -> None:
+        self.return_unlocked(self.selected_copies)
+
+    def return_unlocked(self, selection: set[int] | None = None) -> None:
+        ids = {pl.instance_no for pl in self.workspace} if selection is None else selection.copy()
+        for group in self.links:
+            if group & ids:
+                ids.update(group)
+        ids.difference_update(self.locked)
+        for group in self.links:
+            if group & self.locked:
+                ids.difference_update(group)
+        if ids:
+            self.return_copies(ids)
+        else:
+            self.layout_stat_labels[0].config(text="Kaldırılacak kilitsiz kalıp yok.")
+
     def return_small(self) -> None:
         ids = small_copy_ids(self.workspace)
         if ids is None:
             messagebox.showinfo("Small pieces", "The preview needs a front, back, sleeve, or yoke piece for area comparison.")
             return
+        ids.difference_update(self.locked)
         for group in self.links:
             if not group <= ids:
                 ids.difference_update(group)
@@ -302,22 +395,52 @@ class WorkspaceCanvasMixin:
         return False
 
     def zoom_workspace(self, event: tk.Event) -> str:
-        if not event.delta or self.pointer is not None:
-            return "break"
+        self.zoom_at(event.delta, event.x, event.y)
+        return "break"
+
+    def zoom_at(self, delta: int, x: int, y: int) -> None:
+        if not delta or self.pointer is not None:
+            return
         try:
             self.fabric()
         except ValueError:
-            return "break"
-        zoom = min(3.0, max(0.25, self.zoom * 1.2 ** (event.delta / 120)))
+            return
+        zoom = min(3.0, max(min(0.25, self.zoom), self.zoom * 1.2 ** (delta / 120)))
         if zoom == self.zoom:
-            return "break"
+            return
         canvas = self.canvases[0]
         scale = self.workspace_scale
-        old_x, old_y = canvas.canvasx(event.x), canvas.canvasy(event.y)
+        old_x, old_y = canvas.canvasx(x), canvas.canvasy(y)
         self.zoom = zoom
         self.draw_workspace()
         ratio = self.workspace_scale / scale
         scroll_width, scroll_height = self.workspace_scroll_size
-        canvas.xview_moveto(max(0, 28 + (old_x - 28) * ratio - event.x) / scroll_width)
-        canvas.yview_moveto(max(0, 44 + (old_y - 44) * ratio - event.y) / scroll_height)
-        return "break"
+        canvas.xview_moveto(max(0, 28 + (old_x - 28) * ratio - x) / scroll_width)
+        canvas.yview_moveto(max(0, 44 + (old_y - 44) * ratio - y) / scroll_height)
+
+    def zoom_from_toolbar(self, delta: int) -> None:
+        canvas = self.canvases[0]
+        self.zoom_at(delta, canvas.winfo_width() // 2, canvas.winfo_height() // 2)
+
+    def fit_workspace(self, *, selected: bool = False, reset: bool = False) -> None:
+        canvas = self.canvases[0]
+        length, width, _ = self.fabric()
+        if selected:
+            pieces = [pl for pl in self.workspace if pl.instance_no in self.selected_copies]
+            if not pieces:
+                self.layout_stat_labels[0].config(text="Yakınlaştırmak için masada kalıp seçin.")
+                return
+            left, bottom, right, top = copy_bounds(pieces)
+        else:
+            left, bottom = 0.0, 0.0
+            right = max((pl.x + pl.shape.width for pl in self.workspace), default=length)
+            top = width
+        base_scale = self.workspace_scale / self.zoom
+        fit = min(max(1, canvas.winfo_width() - 56) / max(1, right - left),
+                  max(1, canvas.winfo_height() - 72) / max(1, top - bottom))
+        self.zoom = 1.0 if reset else min(3.0, fit / base_scale)
+        self.draw_workspace()
+        center = self.workspace_point(((left + right) / 2, (bottom + top) / 2), width)
+        scroll_width, scroll_height = self.workspace_scroll_size
+        canvas.xview_moveto(0 if reset else max(0, center[0] - canvas.winfo_width() / 2) / scroll_width)
+        canvas.yview_moveto(0 if reset else max(0, center[1] - canvas.winfo_height() / 2) / scroll_height)

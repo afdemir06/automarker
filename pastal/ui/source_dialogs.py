@@ -38,6 +38,7 @@ class SourceDialogsMixin:
         self.reference_status.config(text="")
         self.clear_layouts()
         self.draw_cards()
+        self.draw_workspace()
         self.update_validation()
         self.file_status.config(text=f"DXF: {dxf_path.name}  |  RUL: {rul_path.name}")
 
@@ -74,7 +75,6 @@ class SourceDialogsMixin:
         self.included_rows = set()
         if marker:
             self.width_var.set(f"{marker.width:g}")
-        self.accepted_fabric = tuple(field.get() for field in self.fabric_fields)
         self.file_status.config(text=f"DPE: {source.name}")
         self.reference_status.config(text="")
         if jobs:
