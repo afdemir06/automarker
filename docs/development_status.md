@@ -54,3 +54,7 @@ Bu kayıt, 29 Kasım 2026 tarihinde diskteki çalışma ağacına göre güncell
 ## Aktif iş ve görev havuzu
 
 Kod deposunda güvenilir biçimde tanımlanmış aktif geliştirme listesi veya onaylı yol haritası bulunmuyor. Yukarıdaki eksikler kendiliğinden planlanmış görev sayılmaz. `[NEEDS USER DECISION]` Öncelikli bir görev havuzu tutulacaksa sahibi, öncelik sırası ve kabul ölçütü kullanıcı tarafından belirlenmelidir.
+
+## Ertelenen dağıtım konusu
+
+Kullanıcı, Python kurulu olmayan başka bir Windows cihazda uygulamayı tarayıcı yerine normal Tkinter masaüstü penceresiyle çalıştırmak istiyor. `[NOT YET IMPLEMENTED]` Bu cihaz için çalıştırılabilir uygulama paketi yoktur. `[NEEDS USER DECISION]` Paketleme aracı, paket biçimi ve uygulama zamanı sonraki dağıtım görevinde kararlaştırılacaktır; PyInstaller yalnızca önerilmiştir. Mevcut `run_windows.bat`, hedef cihazda Python ve Tkinter kuruluysa proje klasöründen uygulamayı başlatır.

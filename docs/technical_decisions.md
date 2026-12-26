@@ -77,9 +77,9 @@ Bu kayıt, kullanıcının 21 Kasım 2026 tarihinde verdiği kararları içerir.
 ## K10 — Çalışma özerkliği ve öğrenme odaklı açıklama
 
 - **Durum:** Projenin mimari ve akış kararlarını kullanıcı kendisi belirlemek istiyor.
-- **Karar:** Yalnız mevcut kurallar içindeki küçük uygulama tercihleri bağımsız çözülebilir. Mimari, veri akışı, bağımlılık veya kapsamı etkileyen tercihlerde önce alternatifler, teknik sonuçlar ve öneri kullanıcıya sunulur; kullanıcı ekleme/değişiklik yapıp uygulamayı yönlendirir. Kod değişikliği neden, veri akışı, doğrulama ve kalan sınırla açıklanır.
-- **Gerekçe:** Karar yetkisi kullanıcıda kalırken rutin iş ilerleyebilir; açıklama öğrenmeyi destekler.
-- **Alternatif:** Her küçük tercihte onay istemek ilerlemeyi yavaşlatır; geniş bağımsızlık proje yönünü kullanıcı dışında belirleyebilir.
+- **Karar (26 Aralık 2026'da güncellendi):** Küçük tercihler dahil hiçbir değişiklik kullanıcının `uygulayabilirsin` talimatından önce yapılmaz; global talimatlar proje kurallarından önceliklidir. Mimari, veri akışı, bağımlılık veya kapsamı etkileyen tercihlerde önce alternatifler, teknik sonuçlar ve öneri kullanıcıya sunulur; kullanıcı ekleme/değişiklik yapıp uygulamayı yönlendirir. Kod değişikliği neden, veri akışı, doğrulama ve kalan sınırla açıklanır.
+- **Gerekçe:** Karar yetkisi tümüyle kullanıcıda kalır; açıklama öğrenmeyi destekler.
+- **Alternatif:** Küçük tercihleri bağımsız çözmek (önceki karar) ilerlemeyi hızlandırır, fakat global talimatla çelişir.
 - **Teknik sonuç:** Büyük kararlar sessizce kural haline getirilmez. Öğretici açıklama somut kod noktalarına bağlanır.
 
 ## K11 — Kaynak yükleme ile arayüz sorumluluklarının ayrılması (22 Kasım 2026)
@@ -89,3 +89,19 @@ Bu kayıt, kullanıcının 21 Kasım 2026 tarihinde verdiği kararları içerir.
 - **Gerekçe:** Dosya biçimi ve seçim kuralları Tkinter olmadan incelenip test edilebilir; `sources` katmanı `ui` bağımlılığı almaz.
 - **Alternatif:** Tüm `source_dialogs.py` dosyasını `sources` altına taşımak Tkinter ve `MarkerApp` durumunu kaynak katmanına sokardı. Mevcut karışık yapıyı sürdürmek ise sınırı belirsiz bırakırdı.
 - **Teknik sonuç:** DXF/RUL yükleme sonucu bir veri nesnesiyle döner; başarılı doğrulama sonrasında arayüz durumu değiştirilir. Aynı kaynak seçimleri, DPE yedek yolu ve örnek SVG davranışı korunur. Yeni modül için regresyon testleri eklenmiştir.
+
+## K12 — Alan danışmanlığı ve yazılım kararlarının paylaşımı (22 Kasım 2026)
+
+- **Durum:** Kullanıcı yazılım geliştirmeye odaklanmak istiyor; tekstil terimlerinin ayrıntılı açıklamaları mevcut öğrenme hedefine yardımcı olmuyor.
+- **Karar:** Asistan tekstil kavramlarını, dosyalardaki alan anlamını ve kod üzerindeki etkilerini araştırıp yazılım diliyle açıklar. Kullanıcı mimari, arayüz deneyimi ve donanım kaynaklarının kullanımıyla ilgili kararları yönlendirir. Mimari, veri akışı, bağımlılık ve kapsamı etkileyen seçenekler K10 uyarınca kullanıcıya sunulur.
+- **Gerekçe:** Kullanıcı kodun girdileri, dönüşümleri ve çıktıları hakkında karar verebilirken alan terminolojisini ayrıca öğrenmek zorunda kalmaz; yazılımsal karar yetkisi kullanıcıda kalır.
+- **Alternatifler:** Her alan terimini önce kullanıcıya öğretmek ilerlemeyi yavaşlatır; alan ve yazılım kararlarının tamamını asistana bırakmak kullanıcı kontrolünü azaltır.
+- **Teknik sonuç:** Kod davranışı koddan; tekstil alanına ilişkin iddialar güvenilir kaynak veya gerçek örnekle doğrulanır. Belirsiz yorum `[VERIFICATION REQUIRED]` olarak işaretlenir. Asistan üretim uygunluğu veya mesleki doğrulama iddiasında bulunmaz. Donanım ve performans önerileri ölçümle desteklenir; kod değişikliği kullanıcıya veri akışı ve davranış üzerinden açıklanır.
+
+## K13 — Başka Windows cihazda yerel masaüstü arayüzü (22 Kasım 2026)
+
+- **Durum:** Uygulama Tkinter penceresi açar; `run_windows.bat` kurulu Python ile çalışır. Python kurulu olmayan cihaz için paket bulunmaz.
+- **Karar:** Başka Windows cihazdaki kullanıcı deneyimi normal masaüstü penceresi olmalıdır. Tarayıcı üzerinden VNC gösterimi bu amaç için seçilmedi. Python gerektirmeyen dağıtım çalışması sonraki işe bırakıldı; paketleme aracı henüz kararlaştırılmadı.
+- **Gerekçe:** Kullanıcı mevcut Tkinter arayüzünü masaüstü uygulaması olarak kullanmak istiyor.
+- **Alternatifler:** Kaynak klasörü ve BAT dosyası hedefte Python/Tkinter kurulumu gerektirir. Çalıştırılabilir paket bunu hedefte gerektirmeyebilir, ancak ayrı oluşturma ve temiz cihaz doğrulaması ister. Docker ile görüntü aktarımı tarayıcı veya ek ekran köprüsü gerektirir.
+- **Teknik sonuç:** Paketleme işi başladığında dosya yolu, örnek veri, açılış ve SVG kaydı hedef cihazda doğrulanır. PyInstaller öneri olarak kalır; bağımlılık veya dağıtım dosyası kullanıcı kararı olmadan eklenmez.
