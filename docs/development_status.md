@@ -25,7 +25,7 @@ Bu kayıt, 29 Kasım 2026 tarihinde diskteki çalışma ağacına göre güncell
 ## 26 Aralık 2026 · Bozuk DPE kaydı
 
 - DPE arşiv kayıtlarındaki `zlib.error` artık `ParseError` olarak ele alınır; önizleme yedek yoluna her düşüşte uyarı penceresi gösterilir. Ayrıntı ve sınırlar [dosya biçimleri](file_formats.md#dpe) içinde.
-- Bu değişiklikte 54 birim testi ve Tk 9.0.4 GUI kontrolü geçti. Yeni testlerden biri okuyucu katmanını üç bozuk kayıtla, diğeri uyarının yalnız önizleme yedek yolunda istendiğini sahte pencere çağrılarıyla doğrular. Uyarının metni ve çizime göre sırası test edilmez. `[VERIFICATION REQUIRED]` Uyarının görsel kontrolü.
+- Bu değişiklikte 54 birim testi ve Tk 9.0.4 GUI kontrolü geçti. Yeni testlerden biri okuyucu katmanını üç bozuk kayıtla, diğeri uyarının yalnız önizleme yedek yolunda istendiğini sahte pencere çağrılarıyla doğrular. Uyarının metni ve çizime göre sırası test edilmez. Uyarının bozuk bir örnek dosyayla açıldığı kullanıcı tarafından elle doğrulandı.
 
 ## Doğrulama kaydı
 
