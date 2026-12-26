@@ -1,5 +1,6 @@
 from typing import Any
 import math
+import struct
 import unittest
 from collections import Counter
 from dataclasses import replace
@@ -86,6 +87,28 @@ class PrototypeTests(unittest.TestCase):
         self.assertEqual(preview.jobs, {})
         self.assertEqual(len(preview.marker.pieces), 19)
 
+    def test_corrupt_dpe_member_falls_back_or_raises_parse_error(self) -> None:
+        source = BASE / "assyst-19.dpe"
+        with ZipFile(source) as archive:
+            entries = [entry for entry in archive.infolist() if not entry.is_dir()]
+        with TemporaryDirectory() as temp:
+            def corrupt(prefix: str) -> Path:
+                entry = next(e for e in entries if e.filename.startswith(prefix))
+                raw = bytearray(source.read_bytes())
+                name_size, extra_size = struct.unpack_from("<HH", raw, entry.header_offset + 26)
+                raw[entry.header_offset + 30 + name_size + extra_size] = 0x07  # invalid deflate block type
+                changed = Path(temp) / "corrupt.dpe"
+                changed.write_bytes(raw)
+                return changed
+
+            for prefix in ("styles/data/", "layY/data/"):
+                with self.subTest(prefix):
+                    loaded = load_dpe_source(corrupt(prefix))
+                    self.assertEqual(loaded.jobs, {})
+                    self.assertEqual(len(loaded.marker.pieces), 19)
+            with self.assertRaises(ParseError):
+                load_dpe_source(corrupt("layY/preview/"))
+
     def test_reference_defaults_apply_only_without_existing_selection(self) -> None:
         settings = {(self.pieces[0].block_name, self.pieces[0].size): (2, 1, 0, "90")}
         pieces, selected = restore_reference_selection(self.pieces, set(), settings)
@@ -110,6 +133,22 @@ class PrototypeTests(unittest.TestCase):
         self.assertIs(app.pieces, self.pieces)
         self.assertIs(app.rul, self.rul)
         show_error.assert_called_once()
+
+    def test_choose_dpe_warns_only_when_preview_fallback_is_used(self) -> None:
+        marker = SimpleNamespace(pieces=[], width=1500.0, length=1000.0, efficiency=80.0)
+        for label, jobs, preview, warnings in (("fallback", {}, marker, 1), ("styles", {"A": Mock()}, None, 0)):
+            with self.subTest(label):
+                app = MarkerApp.__new__(MarkerApp)
+                app.base_dir = BASE.parent
+                for name in ("root", "width_var", "file_status", "reference_status", "validation_label",
+                             "clear_layouts", "draw_cards", "draw_workspace"):
+                    setattr(app, name, Mock())
+                with patch("pastal.ui.source_dialogs.filedialog.askopenfilename", return_value="job.dpe"), \
+                     patch("pastal.ui.source_dialogs.load_dpe_source",
+                           return_value=SimpleNamespace(jobs=jobs, marker=preview)), \
+                     patch("pastal.ui.source_dialogs.messagebox.showwarning") as show_warning:
+                    app.choose_dpe()
+                self.assertEqual(show_warning.call_count, warnings)
 
     def test_sample_size_deltas_are_zero(self) -> None:
         idx = self.rul.sizes.index(self.rul.sample_size)

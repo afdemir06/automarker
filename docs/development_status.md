@@ -22,11 +22,16 @@ Bu kayıt, 29 Kasım 2026 tarihinde diskteki çalışma ağacına göre güncell
 - `[NOT YET IMPLEMENTED]` `.pt` proje kaydı, şablondaki diğer CAD/plotter aktarımları, PDF ve yazdırma, geri al/ileri al, masada envanteri değiştirerek aynalama, hizalama ve yeni büyük/küçük toplu yerleştirme komutları. Bu komutlar ilgili menülerde veya araç şeridinde pasiftir.
 - Bu geçişte 52 birim testi ve Tk 9.0.4 GUI kontrolü geçti. GUI kontrolü beden filtresi, karttan ekleme, açı izinleri, sürükleme, kilitli grup iadesi, taslak ve süreli yerleşim, kumaş sınırı doğrulaması ve SVG kaydını kapsadı. Python ve `run_windows.bat` üzerinden örnek öz denetim 17 kopyalı, çakışmasız düzen üretti. `[VERIFICATION REQUIRED]` HTML taslağına karşı görsel kabul.
 
+## 26 Aralık 2026 · Bozuk DPE kaydı
+
+- DPE arşiv kayıtlarındaki `zlib.error` artık `ParseError` olarak ele alınır; önizleme yedek yoluna her düşüşte uyarı penceresi gösterilir. Ayrıntı ve sınırlar [dosya biçimleri](file_formats.md#dpe) içinde.
+- Bu değişiklikte 54 birim testi ve Tk 9.0.4 GUI kontrolü geçti. Yeni testlerden biri okuyucu katmanını üç bozuk kayıtla, diğeri uyarının yalnız önizleme yedek yolunda istendiğini sahte pencere çağrılarıyla doğrular. Uyarının metni ve çizime göre sırası test edilmez. `[VERIFICATION REQUIRED]` Uyarının görsel kontrolü.
+
 ## Doğrulama kaydı
 
 | Kontrol | Bu incelemedeki sonuç | Sınır |
 | --- | --- | --- |
-| `python -m unittest discover -s tests -q` | 52 test geçti. | Örnek dosyalar ve kodla tanımlanmış durumlar kapsamındadır. |
+| `python -m unittest discover -s tests -q` | 54 test geçti. | Örnek dosyalar ve kodla tanımlanmış durumlar kapsamındadır. |
 | `python -m tools.check_gui` | `Tk 9.0.4: GUI OK`. | Otomatik GUI etkileşimi; gerçek kullanıcı ve görsel kabul testi değildir. |
 | `python assyst_marker_prototype.py --check` | 12 DXF parçası, 337 RUL kuralı, 17 kopyalı çakışmasız düzen. | 313 dış köşenin 297'si eşleşti, 16'sı eşleşmedi. |
 | `run_windows.bat --check` | Aynı öz denetim bu cihazda `python` geri dönüşüyle geçti. | Hedef Windows cihazda ayrıca doğrulanmadı. |

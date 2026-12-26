@@ -87,6 +87,13 @@ class SourceDialogsMixin:
         self.validation_label.config(text=description)
         self.draw_cards()
         self.draw_workspace()
+        if not jobs:
+            messagebox.showwarning(
+                "DPE stil bilgisi kullanılamadı",
+                "DPE dosyasındaki stil bilgileri kullanılamadı; yalnız önizleme konturları yüklendi.\n\n"
+                "Gerçek parça adları ve parça adetleri yok, beden grubu girilemez. "
+                "Adetleri Kalıp Seç penceresinde kendiniz kontrol edip girin.",
+                parent=self.root)
 
     def inspect_plt(self) -> None:
         path = filedialog.askopenfilename(title="Select PLT plotter file", initialdir=str(self.plt_path.parent), filetypes=[("PLT", "*.plt *.PLT"), ("All files", "*.*")])
