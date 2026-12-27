@@ -14,6 +14,8 @@ Bu belge bir genel Assyst biçim sözleşmesi değil, mevcut okuyucuların kabul
 
 DXF okuyucu grup kodu/değer satır çiftlerini işler. Blok başına **tam bir** katman `1` `POLYLINE` dış kontur adayı bekler. Kontur kapalı, basit, pozitif alanlı ve düz 2B olmalıdır; bulge/yay reddedilir. Kaynak metnindeki `Piece Name`, `Size`, `Quantity` alanları okunur; `Quantity` yalnız kaynak bilgisidir, seçilen S/X/Y üretim adedine aktarılmaz. Katman `6` katlama çizgisi, `7` düz iplik adayı, `11` iç yol, `13` delme noktası, `15` yazı için kullanılan örnek yapılardır. Kat açma yalnız tek ve dış kenarla eşleşen kat çizgisinde çalışır.
 
+Köşe, çizgi, delme noktası ve katman `15` yazılarındaki sayısal alan eksik, sayı dışı veya sonsuzsa okuyucu `ParseError` üretir. İleti blok adını, kayıt türünü, katmanı ve grup kodunu içerir; dosyadaki satır numarasını içermez. Bozuk `Size` veya `Quantity` değeri blok adıyla bildirilir. Bozuk koordinatlı `#-` etiket metinleri hata üretmez, konum eşleşmesine katılmaz.
+
 RUL okuyucu `METRIC` birimi, `SAMPLE SIZE`, `SIZE LIST`, `NUMBER OF SIZES` ve `RULE: DELTA` kayıtlarını ister. Numune bedeninin deltaları sıfır olmalıdır. `sources.dxf_rul.load_dxf_rul`, DXF parça bedenini numune bedeniyle ve DXF etiket kimlikleri kümesini RUL kural kimlikleriyle karşılaştırır. Bu eşitlik, her kontur köşesinin etiketli olduğunu kanıtlamaz. `[VERIFICATION REQUIRED]` Örnek `--check` çıktısında 313 dış köşenin 16'sı etiketsizdir. `[NOT YET IMPLEMENTED]` RUL ile diğer bedenlerin geometrisini üretme.
 
 ## DPE

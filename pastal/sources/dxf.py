@@ -15,6 +15,21 @@ def _entity_dict(entity: dict) -> dict[str, str]:
     return out
 
 
+def _number(data: dict[str, str], code: str, where: str,
+            default: str | None = None, convert: type = float) -> float:
+    raw = data.get(code, default)
+    if raw is None:
+        raise ParseError(f"{where}: group code {code} is missing.")
+    try:
+        value = convert(raw)
+        finite = math.isfinite(value)  # a huge int raises OverflowError here
+    except (ValueError, OverflowError) as exc:
+        raise ParseError(f"{where}: group code {code} is not a number: {raw!r}.") from exc
+    if not finite:
+        raise ParseError(f"{where}: group code {code} must be finite.")
+    return value
+
+
 def _read_dxf_entities(path: Path) -> list[dict]:
     try:
         lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
@@ -38,9 +53,12 @@ def _read_dxf_entities(path: Path) -> list[dict]:
     return entities
 
 
-def _extract_polyline(block_entities: list[dict], start_index: int) -> tuple[list[tuple[float, float]], int, bool, bool]:
+def _extract_polyline(block_entities: list[dict], start_index: int,
+                      block_name: str) -> tuple[list[tuple[float, float]], int, bool, bool]:
     header = _entity_dict(block_entities[start_index])
-    flags = int(header.get("70", "0") or 0)
+    where = f"{block_name} / POLYLINE / layer {header.get('8', '0')}"
+    # An empty flag value counts as 0, the same as a missing one.
+    flags = _number({"70": header.get("70") or "0"}, "70", where, convert=int)
     vertices: list[tuple[float, float]] = []
     has_bulge = False
     for ent in block_entities[start_index + 1:]:
@@ -49,15 +67,9 @@ def _extract_polyline(block_entities: list[dict], start_index: int) -> tuple[lis
         if ent["type"] != "VERTEX":
             raise ParseError("POLYLINE dizisinde SEQEND veya VERTEX bekleniyordu.")
         d = _entity_dict(ent)
-        try:
-            x = float(d["10"])
-            y = float(d["20"])
-        except (KeyError, ValueError) as exc:
-            raise ParseError("A VERTEX with missing coordinates was found in the DXF.") from exc
-        if not math.isfinite(x) or not math.isfinite(y):
-            raise ParseError("DXF contour coordinates must be finite.")
-        vertices.append((x, y))
-        if "42" in d and float(d["42"]) != 0:
+        vertex = f"{where} / VERTEX {len(vertices) + 1}"
+        vertices.append((_number(d, "10", vertex), _number(d, "20", vertex)))
+        if _number(d, "42", vertex, "0") != 0:
             has_bulge = True
     else:
         raise ParseError("SEQEND was not found for the POLYLINE.")
@@ -124,7 +136,7 @@ def parse_dxf(path: Path) -> tuple[list[Piece], set[int], dict]:
             d = _entity_dict(ent)
             layer = d.get("8", "0")
             if layer == "1":
-                vertices, flags, closed, has_bulge = _extract_polyline(be, idx)
+                vertices, flags, closed, has_bulge = _extract_polyline(be, idx, block["name"])
                 layer1_candidates.append((vertices, flags, closed, has_bulge))
 
         if not layer1_candidates:
@@ -157,7 +169,7 @@ def parse_dxf(path: Path) -> tuple[list[Piece], set[int], dict]:
         try:
             size = int(float(meta.get("Size", "40")))
             dxf_qty = int(float(meta.get("Quantity", "1")))
-        except ValueError as exc:
+        except (ValueError, OverflowError) as exc:
             raise ParseError(f"{block['name']} size/quantity metadata is not numeric.") from exc
         if dxf_qty < 0:
             raise ParseError(f"{block['name']} piece quantity cannot be negative.")
@@ -171,29 +183,25 @@ def parse_dxf(path: Path) -> tuple[list[Piece], set[int], dict]:
             data = _entity_dict(ent)
             layer = data.get("8", "").lstrip("0")
             entity_type = ent["type"]
+            where = f"{block['name']} / {entity_type} / layer {layer}"
             if layer == "11" and entity_type == "POLYLINE":
-                points, flags, closed, bulged = _extract_polyline(be, index)
+                points, flags, closed, bulged = _extract_polyline(be, index, block["name"])
                 if bulged or flags & ~129:
                     raise ParseError(f"{block['name']}: Layer 11 curves are not supported.")
                 if len(points) >= 2:
                     inner_paths.append(tuple(points + ([points[0]] if closed and points[0] != points[-1] else [])))
             if layer == "13" and entity_type == "POINT":
-                point = float(data["10"]), float(data["20"])
-                if not all(map(math.isfinite, point)):
-                    raise ParseError(f"{block['name']}: Layer 13 drill coordinates are invalid.")
-                drill_points.append(point)
+                drill_points.append((_number(data, "10", where), _number(data, "20", where)))
             if layer == "15" and entity_type == "TEXT":
-                x, y = float(data["10"]), float(data["20"])
-                height, angle = float(data.get("40", "3")), float(data.get("50", "0"))
-                if not all(map(math.isfinite, (x, y, height, angle))) or height <= 0:
+                x, y = _number(data, "10", where), _number(data, "20", where)
+                height, angle = _number(data, "40", where, "3"), _number(data, "50", where, "0")
+                if height <= 0:
                     raise ParseError(f"{block['name']}: Layer 15 text geometry is invalid.")
                 markings.append((data.get("1", ""), (x, y), height, angle))
             if entity_type != "LINE" or layer not in {"6", "7", "11"}:
                 continue
-            segment = tuple((float(data[x]), float(data[y]))
+            segment = tuple((_number(data, x, where), _number(data, y, where))
                             for x, y in (("10", "20"), ("11", "21")))
-            if not all(math.isfinite(v) for point in segment for v in point):
-                raise ParseError(f"{block['name']} contains invalid line coordinates.")
             {"6": guides, "7": grainlines, "11": inner_paths}[layer].append(segment)
         grainline = grainlines[0] if len(grainlines) == 1 else None
         piece = Piece(

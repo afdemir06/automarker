@@ -63,6 +63,53 @@ class PrototypeTests(unittest.TestCase):
             with self.assertRaisesRegex(ParseError, "do not match the RUL sample size"):
                 load_dxf_rul(changed, BASE / "DENEME.RUL")
 
+    def test_malformed_dxf_numbers_name_the_block_and_field(self) -> None:
+        block = self.source_pieces[0].block_name
+        line = "LINE\n8\n7\n10\n{}\n20\n0\n11\n5\n21\n5\n"
+        point = "POINT\n8\n13\n10\n{}\n20\n0\n"
+        text = "TEXT\n8\n15\n10\n0\n20\n0\n40\n{}\n1\nA\n"
+        polyline = ("POLYLINE\n8\n11\n70\n{}\n0\nVERTEX\n10\n{}\n20\n0\n42\n{}\n"
+                    "0\nSEQEND\n")
+        cases = (
+            (line.replace("10\n{}\n", ""), "LINE / layer 7: group code 10 is missing"),
+            (line.format("abc"), "LINE / layer 7: group code 10 is not a number: 'abc'"),
+            (line.format("inf"), "LINE / layer 7: group code 10 must be finite"),
+            (point.format("abc"), "POINT / layer 13: group code 10 is not a number: 'abc'"),
+            (text.format("abc"), "TEXT / layer 15: group code 40 is not a number: 'abc'"),
+            (text.format("0"), "Layer 15 text geometry is invalid"),
+            (polyline.format("1.5", "0", "0"), "POLYLINE / layer 11: group code 70 is not a number: '1.5'"),
+            (polyline.format("0", "abc", "0"), "VERTEX 1: group code 10 is not a number: 'abc'"),
+            (polyline.format("0", "0", "abc"), "VERTEX 1: group code 42 is not a number: 'abc'"),
+        )
+        source = (BASE / "DENEME.DXF").read_text(encoding="utf-8")
+        with TemporaryDirectory() as temp:
+            changed = Path(temp) / "malformed.dxf"
+            for entity, message in cases:
+                with self.subTest(message):
+                    changed.write_text(source.replace("  0\nENDBLK", f"  0\n{entity}  0\nENDBLK", 1),
+                                       encoding="utf-8")
+                    with self.assertRaises(ParseError) as caught:
+                        parse_dxf(changed)
+                    self.assertIn(block, str(caught.exception))
+                    self.assertIn(message, str(caught.exception))
+
+    def test_overflowing_dxf_numbers_raise_parse_error(self) -> None:
+        source = (BASE / "DENEME.DXF").read_text(encoding="utf-8")
+        huge = f"POLYLINE\n8\n11\n70\n{'9' * 400}\n0\nSEQEND\n"
+        cases = (
+            ("Size: 40", "Size: inf", "size/quantity metadata is not numeric"),
+            ("Quantity: ", "Quantity: inf\n999\n", "size/quantity metadata is not numeric"),
+            ("  0\nENDBLK", f"  0\n{huge}  0\nENDBLK", "layer 11: group code 70 is not a number"),
+        )
+        with TemporaryDirectory() as temp:
+            changed = Path(temp) / "overflow.dxf"
+            for old, new, message in cases:
+                with self.subTest(new[:20]):
+                    self.assertIn(old, source)
+                    changed.write_text(source.replace(old, new, 1), encoding="utf-8")
+                    with self.assertRaisesRegex(ParseError, message):
+                        parse_dxf(changed)
+
     def test_reloading_source_preserves_only_same_dxf_choices(self) -> None:
         previous = [replace(piece) for piece in self.pieces]
         previous[1].normal, previous[1].mirror_x, previous[1].rotation = 2, 1, "90"

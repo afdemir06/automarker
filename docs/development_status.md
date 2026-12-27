@@ -22,6 +22,11 @@ Bu kayıt, 29 Kasım 2026 tarihinde diskteki çalışma ağacına göre güncell
 - `[NOT YET IMPLEMENTED]` `.pt` proje kaydı, şablondaki diğer CAD/plotter aktarımları, PDF ve yazdırma, geri al/ileri al, masada envanteri değiştirerek aynalama, hizalama ve yeni büyük/küçük toplu yerleştirme komutları. Bu komutlar ilgili menülerde veya araç şeridinde pasiftir.
 - Bu geçişte 52 birim testi ve Tk 9.0.4 GUI kontrolü geçti. GUI kontrolü beden filtresi, karttan ekleme, açı izinleri, sürükleme, kilitli grup iadesi, taslak ve süreli yerleşim, kumaş sınırı doğrulaması ve SVG kaydını kapsadı. Python ve `run_windows.bat` üzerinden örnek öz denetim 17 kopyalı, çakışmasız düzen üretti. `[VERIFICATION REQUIRED]` HTML taslağına karşı görsel kabul.
 
+## 27 Aralık 2026 · Bozuk DXF sayıları
+
+- DXF okuyucudaki sayısal alan hataları `KeyError`, `ValueError` veya `OverflowError` yerine blok ve alan bilgisi taşıyan `ParseError` olarak iletilir. Ayrıntı ve sınırlar [dosya biçimleri](file_formats.md#dxf-ve-rul) içinde.
+- İki yeni test bozuk ve taşan değerleri dener. 57 birim testi ve `--check` geçti; GUI kontrolü bu değişiklikte çalıştırılmadı, hata penceresi elle doğrulanmadı.
+
 ## 27 Aralık 2026 · Bozuk LZMA kaydı
 
 - DPE okuma noktalarında `lzma.LZMAError` da `ParseError`'a çevrilir. Yeni test, LZMA ile yeniden paketlenmiş örnek arşivin üç kaydını ayrı ayrı bozar. 55 birim testi geçti; GUI kontrolü bu değişiklikte çalıştırılmadı.
@@ -35,7 +40,7 @@ Bu kayıt, 29 Kasım 2026 tarihinde diskteki çalışma ağacına göre güncell
 
 | Kontrol | Bu incelemedeki sonuç | Sınır |
 | --- | --- | --- |
-| `python -m unittest discover -s tests -q` | 55 test geçti. | Örnek dosyalar ve kodla tanımlanmış durumlar kapsamındadır. |
+| `python -m unittest discover -s tests -q` | 57 test geçti. | Örnek dosyalar ve kodla tanımlanmış durumlar kapsamındadır. |
 | `python -m tools.check_gui` | `Tk 9.0.4: GUI OK`. | Otomatik GUI etkileşimi; gerçek kullanıcı ve görsel kabul testi değildir. |
 | `python assyst_marker_prototype.py --check` | 12 DXF parçası, 337 RUL kuralı, 17 kopyalı çakışmasız düzen. | 313 dış köşenin 297'si eşleşti, 16'sı eşleşmedi. |
 | `run_windows.bat --check` | Aynı öz denetim bu cihazda `python` geri dönüşüyle geçti. | Hedef Windows cihazda ayrıca doğrulanmadı. |
