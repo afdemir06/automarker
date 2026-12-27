@@ -9,7 +9,7 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 from xml.etree import ElementTree
-from zipfile import ZipFile
+from zipfile import ZIP_LZMA, ZipFile
 from pastal.sources.dpe import load_dpe_source
 from pastal.sources.dxf_rul import load_dxf_rul
 from pastal.workspace.inventory import restore_reference_selection, restore_source_selection
@@ -101,6 +101,34 @@ class PrototypeTests(unittest.TestCase):
                 changed.write_bytes(raw)
                 return changed
 
+            for prefix in ("styles/data/", "layY/data/"):
+                with self.subTest(prefix):
+                    loaded = load_dpe_source(corrupt(prefix))
+                    self.assertEqual(loaded.jobs, {})
+                    self.assertEqual(len(loaded.marker.pieces), 19)
+            with self.assertRaises(ParseError):
+                load_dpe_source(corrupt("layY/preview/"))
+
+    def test_corrupt_lzma_dpe_member_falls_back_or_raises_parse_error(self) -> None:
+        with TemporaryDirectory() as temp:
+            packed = Path(temp) / "lzma.dpe"
+            with ZipFile(BASE / "assyst-19.dpe") as source, ZipFile(packed, "w", ZIP_LZMA) as target:
+                for entry in source.infolist():
+                    if not entry.is_dir():
+                        target.writestr(entry.filename, source.read(entry))
+            with ZipFile(packed) as archive:
+                entries = archive.infolist()
+
+            def corrupt(prefix: str) -> Path:
+                entry = next(e for e in entries if e.filename.startswith(prefix))
+                raw = bytearray(packed.read_bytes())
+                name_size, extra_size = struct.unpack_from("<HH", raw, entry.header_offset + 26)
+                raw[entry.header_offset + 30 + name_size + extra_size + 4] = 0xFF  # invalid LZMA properties
+                changed = Path(temp) / "corrupt.dpe"
+                changed.write_bytes(raw)
+                return changed
+
+            self.assertTrue(load_dpe_source(packed).jobs)
             for prefix in ("styles/data/", "layY/data/"):
                 with self.subTest(prefix):
                     loaded = load_dpe_source(corrupt(prefix))

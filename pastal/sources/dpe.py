@@ -1,6 +1,7 @@
 from __future__ import annotations
 from zipfile import ZipInfo
 
+import lzma
 import math
 import re
 import zlib
@@ -62,7 +63,7 @@ def read_dpe_styles(path: Path) -> dict[str, list[StylePart]]:
                 if not records or next((line.strip() for line in reversed(lines) if line.strip()), "") != "-":
                     raise ParseError(f"{name}: Style record is empty or incomplete.")
                 styles[name] = records
-    except (BadZipFile, RuntimeError, UnicodeDecodeError, zlib.error) as exc:
+    except (BadZipFile, RuntimeError, UnicodeDecodeError, zlib.error, lzma.LZMAError) as exc:
         raise ParseError("DPE style records could not be read.") from exc
     if not styles:
         raise ParseError("No style record was found in the DPE archive.")
@@ -89,7 +90,7 @@ def read_dpe_marker(path: Path, marker_name: str | None=None, *, as_templates: b
             if entry.file_size > 25_000_000:
                 raise ParseError("The DPE preview exceeds the supported size.")
             root = ElementTree.fromstring(archive.read(entry))
-    except (BadZipFile, ElementTree.ParseError, RuntimeError, zlib.error) as exc:
+    except (BadZipFile, ElementTree.ParseError, RuntimeError, zlib.error, lzma.LZMAError) as exc:
         raise ParseError("The DPE archive or layY preview could not be read.") from exc
     info = root.find("{internalinfo}markerinfo")
     if root.tag != "{http://www.w3.org/2000/svg}svg" or info is None:
@@ -179,7 +180,7 @@ def load_dpe_style_jobs(path: Path) -> dict[str, DpeStyleJob]:
                 raise ParseError(f"{name}: The layY piece index is too large.")
             try:
                 data = archive.read(data_path)
-            except (BadZipFile, RuntimeError, zlib.error) as exc:
+            except (BadZipFile, RuntimeError, zlib.error, lzma.LZMAError) as exc:
                 raise ParseError(f"{name}: The layY piece index could not be read.") from exc
             marker = read_dpe_marker(path, name, as_templates=True)
             for style, parts in styles.items():
