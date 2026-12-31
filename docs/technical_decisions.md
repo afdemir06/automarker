@@ -36,11 +36,11 @@ Bu kayıt, kullanıcının 21 Kasım 2026 tarihinde verdiği kararları içerir.
 
 ## K05 — Hata ve tanılama yaklaşımı
 
-- **Durum:** `ParseError`/`ValueError`, ileti kutuları ve bazı geniş istisna yakalamaları vardır; yapılandırılmış loglama yoktur.
+- **Durum:** `ParseError`/`ValueError`, ileti kutuları ve bazı geniş istisna yakalamaları vardır. Beklenmeyen arayüz ve arama hataları standart `logging` ile `logs/pastal.log` dosyasına yazılır; yapılandırılmış (alanlara ayrılmış) loglama yoktur.
 - **Karar:** Yeni hata yollarında kaynak/hesaplama hatası ayırt edilir, kullanıcı açıklaması arayüz sınırında üretilir; tanılama kaydı gerektiren işlerde kayıt yaklaşımı önerilir.
 - **Gerekçe:** Dosya biçimi ve yerleşim hatasının nedenini izlemek kolaylaşır.
 - **Alternatif:** Mevcut genel ileti kutusu akışı daha az kod gerektirir, ancak sorun ayıklama bilgisini sınırlar.
-- **Teknik sonuç:** Loglama altyapısı varmış gibi belgelenmez. Kayıt biçimi ve kalıcılığı gerektiren somut değişiklik ayrıca tasarlanır.
+- **Teknik sonuç:** Kullanıcı konsol yerine boyutu sınırlı yerel dosyayı seçti (31 Aralık 2026). Log, açılan dosyaların yollarını ve parça adlarını içerebilir; `logs/` Git'e eklenmez. Beklenen dosya hataları loglanmaz. `--check` ve `--dpe-style` bu kaydı kullanmaz.
 
 ## K06 — Davranışa uygun doğrulama
 

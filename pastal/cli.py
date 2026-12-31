@@ -1,11 +1,27 @@
 from __future__ import annotations
 
+import logging
+from logging.handlers import RotatingFileHandler
 import sys
 from pathlib import Path
 import tkinter as tk
 from pastal.diagnostics import run_self_check
 from pastal.sources.dpe import read_dpe_styles
 from pastal.ui.app import MarkerApp
+
+
+def configure_logging(folder: Path) -> None:
+    """Log to the console and a size-limited file; a read-only folder must not block startup."""
+    handlers: list[logging.Handler] = [logging.StreamHandler()]
+    try:
+        folder.mkdir(exist_ok=True)
+        handlers.append(RotatingFileHandler(folder / "pastal.log", maxBytes=1_000_000, backupCount=3,
+                                            encoding="utf-8"))
+    except OSError:
+        pass
+    logging.basicConfig(format="%(asctime)s %(levelname)s %(message)s", handlers=handlers)
+    if len(handlers) == 1:
+        logging.warning("Log dosyası açılamadı, yalnız konsola yazılacak: %s", folder)
 
 
 def main() -> None:
@@ -27,6 +43,7 @@ def main() -> None:
         for k, v in result.items():
             print(f"{k}: {v}")
         return
+    configure_logging(Path(__file__).resolve().parent.parent / "logs")
     root = tk.Tk()
     app = MarkerApp(root)
     root.mainloop()

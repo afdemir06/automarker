@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import logging
 import math
 from collections.abc import Callable
 from functools import partial
 from pathlib import Path
+from types import TracebackType
 import tkinter as tk
 from tkinter import ttk
 from tkinter import filedialog
@@ -18,12 +20,14 @@ from pastal.ui.source_dialogs import SourceDialogsMixin
 from pastal.ui.piece_editor import PieceEditorMixin
 from pastal.ui.workspace_canvas import WorkspaceCanvasMixin
 from pastal.ui.rendering import RenderingMixin
-from pastal.ui.search_dialog import SearchDialogMixin
+from pastal.ui.search_dialog import UNEXPECTED_ERROR, SearchDialogMixin
 
 
 class MarkerApp(SourceDialogsMixin, PieceEditorMixin, WorkspaceCanvasMixin, RenderingMixin, SearchDialogMixin):
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
+        self.error_open = False
+        self.root.report_callback_exception = self.report_unexpected_error
         self.root.title(APP_TITLE)
         self.root.geometry("1380x900")
         self.root.minsize(1120, 720)
@@ -58,6 +62,18 @@ class MarkerApp(SourceDialogsMixin, PieceEditorMixin, WorkspaceCanvasMixin, Rend
         self.layout_stat_labels: list[ttk.Label] = []
         self._build_ui()
         self.load_sources(show_errors=True)
+
+    def report_unexpected_error(self, kind: type[BaseException], error: BaseException,
+                                trace: TracebackType | None) -> None:
+        """Receive every exception that escapes a Tkinter callback."""
+        logging.error("Arayüzde beklenmeyen hata", exc_info=(kind, error, trace))
+        if self.error_open:
+            return
+        self.error_open = True
+        try:
+            messagebox.showerror("Beklenmeyen Hata", UNEXPECTED_ERROR, parent=self.root)
+        finally:
+            self.error_open = False
 
     def _build_ui(self) -> None:
         self.width_var = tk.StringVar(value="1500")

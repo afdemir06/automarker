@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from tkinter import filedialog
 from tkinter import messagebox
@@ -7,6 +8,7 @@ from pastal.models import ParseError
 from pastal.sources.dpe import load_dpe_source
 from pastal.sources.dxf_rul import load_dxf_rul
 from pastal.sources.plt import parse_plt_summary
+from pastal.ui.search_dialog import UNEXPECTED_ERROR
 from pastal.workspace.inventory import restore_reference_selection, restore_source_selection
 from pastal.svg.reference import example_settings, read_reference
 
@@ -21,11 +23,15 @@ class SourceDialogsMixin:
             pieces, selected = restore_source_selection(
                 loaded.pieces, self.pieces, self.included_rows,
                 dxf_path == getattr(self, "loaded_dxf_path", None))
-        except Exception as exc:
+        except Exception as exc:  # Also runs at startup, outside Tkinter's callback error handler.
+            message = str(exc)
+            if not isinstance(exc, ParseError):
+                logging.exception("DXF/RUL yüklenemedi")
+                message = UNEXPECTED_ERROR
             if not self.pieces:
                 self.file_status.config(text="File loading error")
             if show_errors:
-                messagebox.showerror("File reading error", str(exc))
+                messagebox.showerror("File reading error", message)
             return
         self.dxf_path, self.rul_path = dxf_path, rul_path
         self.loaded_dxf_path = dxf_path
@@ -108,7 +114,7 @@ class SourceDialogsMixin:
                 f"PU/PD coordinate pairs: {info['points']:,}\nCoordinate bounds: {info['extent']}\n"
                 f"Commands: {cmds}\n\nPLT is plotter command output; this prototype does not use it as the primary source of piece geometry."
             )
-        except Exception as exc:
+        except OSError as exc:
             messagebox.showerror("PLT could not be read", str(exc))
 
     def choose_reference(self) -> None:

@@ -37,6 +37,14 @@ Yeni kodun `ui` bağımlılığını çekirdek modüllere taşımaması bir **on
 
 Otomatik arama `Thread` içinde çalışır. `SearchControl` durdurma olayı, son süre, deneme sayısı ve en iyi adayı tutar. Tkinter tarafı `after` ile sonucu ve sayaçları yoklar; görünen metrikler değiştiğinde doğrulanmış adayın önizlemesini yeniler. Elle düzenleme `workspace`, `links`, `locked` ve geri dönen gruplar üzerinde işler. Kaynak değişimi bazı durumları temizler; arayüz durumu dosyaya kalıcı olarak yazılmaz. SVG dışa aktarmadan önce çalışma alanı güncel kumaş sınırlarına göre yeniden kontrol edilir.
 
+### Beklenmeyen hatalar ve log
+
+- Tkinter olaylarından kaçan hatalar `MarkerApp.report_unexpected_error` içinde loglanır ve genel bir hata penceresiyle bildirilir. Pencere açıkken gelen yeni hatalar yalnız loglanır.
+- Arama iş parçacığındaki her hata iziyle loglanır. `ValueError` beklenen sonuç sayılır ve metni gösterilir; diğer türlerde genel ileti çıkar.
+- `load_sources` açılışta Tkinter olayı dışında da çağrıldığı için `ParseError` dışındaki hataları kendisi loglar ve genel ileti gösterir. `inspect_plt` yalnız `OSError` yakalar; diğerleri `report_unexpected_error` yoluna gider.
+- Arama önizlemesi çizilemezse hata loglanır, arama sürer. İlerleme penceresinin başka bir güncellemesi başarısız olursa arama durdurulur, pencere kapanır ve hata bildirilir; o ana kadarki en iyi aday gösterilmez.
+- `pastal.cli.configure_logging`, arayüz açılırken konsola ve proje klasöründeki `logs/pastal.log` dosyasına yazan loglamayı kurar. Dosya 1 MB sınırına yaklaşınca yenisi açılır, üç eski kopya tutulur. Klasör veya dosya açılamazsa yalnız konsol kullanılır.
+
 ## Sınırlar ve açık noktalar
 
 - `[VERIFICATION REQUIRED]` Katman 1'in gerçek kesim hattı ve RUL numaralarının bütün dış köşelere eşlenebilirliği. Örnek öz denetimde 313 köşenin 16'sı etiketsizdir.

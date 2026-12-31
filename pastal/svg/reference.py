@@ -15,7 +15,10 @@ LEGACY_NO_ROTATION_STEP = "\u0059\u006f\u006b"  # Rotation-step token in earlier
 def read_reference(path: Path, pieces: list[Piece]) -> tuple[float, list[tuple[Placement, str | None]]]:
     from xml.etree import ElementTree
 
-    root = ElementTree.parse(path).getroot()
+    try:
+        root = ElementTree.parse(path).getroot()
+    except LookupError as exc:
+        raise ValueError("The SVG declares an unknown text encoding.") from exc
     if root.tag != "{http://www.w3.org/2000/svg}svg":
         raise ValueError("Select an SVG saved by this prototype.")
     width_value = root.get("height", "")

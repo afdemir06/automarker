@@ -90,7 +90,9 @@ def read_dpe_marker(path: Path, marker_name: str | None=None, *, as_templates: b
             if entry.file_size > 25_000_000:
                 raise ParseError("The DPE preview exceeds the supported size.")
             root = ElementTree.fromstring(archive.read(entry))
-    except (BadZipFile, ElementTree.ParseError, RuntimeError, zlib.error, lzma.LZMAError) as exc:
+    # The XML parser raises LookupError or ValueError for encodings it cannot use.
+    except (BadZipFile, ElementTree.ParseError, LookupError, RuntimeError, ValueError,
+            zlib.error, lzma.LZMAError) as exc:
         raise ParseError("The DPE archive or layY preview could not be read.") from exc
     info = root.find("{internalinfo}markerinfo")
     if root.tag != "{http://www.w3.org/2000/svg}svg" or info is None:

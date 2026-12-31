@@ -1,4 +1,5 @@
 from typing import Any
+import logging
 import math
 import struct
 import unittest
@@ -10,8 +11,10 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 from xml.etree import ElementTree
 from zipfile import ZIP_LZMA, ZipFile
+from pastal.cli import configure_logging
 from pastal.sources.dpe import load_dpe_source
 from pastal.sources.dxf_rul import load_dxf_rul
+from pastal.ui.search_dialog import UNEXPECTED_ERROR
 from pastal.workspace.inventory import restore_reference_selection, restore_source_selection
 from assyst_marker_prototype import (
     ROTATIONS, DpeStyleJob, MarkerApp, Placement, SearchControl, StylePart, build_style_pieces, can_place,
@@ -184,6 +187,122 @@ class PrototypeTests(unittest.TestCase):
             with self.assertRaises(ParseError):
                 load_dpe_source(corrupt("layY/preview/"))
 
+    def test_unusable_xml_encodings_are_reported_as_file_errors(self) -> None:
+        for encoding in (b"utf-99", b"cp932"):
+            with self.subTest(encoding), TemporaryDirectory() as temp:
+                svg = Path(temp) / "bad.svg"
+                content = (BASE / "deneme-8.svg").read_bytes()
+                self.assertIn(b"encoding='utf-8'", content)
+                svg.write_bytes(content.replace(b"encoding='utf-8'", b"encoding='" + encoding + b"'", 1))
+                with self.assertRaises(ValueError):
+                    read_reference(svg, self.pieces)
+                dpe = Path(temp) / "bad.dpe"
+                with ZipFile(BASE / "assyst-19.dpe") as source, ZipFile(dpe, "w") as target:
+                    for entry in source.infolist():
+                        data = source.read(entry)
+                        if entry.filename.startswith("layY/preview/"):
+                            self.assertIn(b'encoding="UTF-8"', data)
+                            data = data.replace(b'encoding="UTF-8"', b'encoding="' + encoding + b'"', 1)
+                        target.writestr(entry.filename, data)
+                with self.assertRaises(ParseError):
+                    load_dpe_source(dpe)
+
+    def start_search(self, work: Any) -> tuple[Any, Any, Any, Mock]:
+        """Open run_search without Tk; return the app, thread target, first tick, and window."""
+        app = MarkerApp.__new__(MarkerApp)
+        for name in ("root", "search_progress", "footer_progress", "draw_workspace"):
+            setattr(app, name, Mock())
+        app.root.winfo_rootx.return_value = app.root.winfo_rooty.return_value = 0
+        app.root.winfo_width.return_value = 1000
+        app.search_window = None
+        window = Mock()
+        window.winfo_reqwidth.return_value = 300
+        with patch("pastal.ui.search_dialog.tk.Toplevel", return_value=window), \
+             patch("pastal.ui.search_dialog.ttk"), patch("pastal.ui.search_dialog.Thread") as thread:
+            app.show_result = Mock()
+            app.run_search(work, app.show_result, "Title", 60)
+        tick = app.root.after.call_args.args[1]
+        app.root.after.reset_mock()
+        return app, thread.call_args.kwargs["target"], tick, window
+
+    def test_search_hides_unexpected_error_text_but_logs_the_trace(self) -> None:
+        for error, shown in ((KeyError(("SAGX1", 40)), UNEXPECTED_ERROR), (MemoryError(), UNEXPECTED_ERROR),
+                             (ValueError("No layout"), "No layout")):
+            with self.subTest(type(error).__name__):
+                app, compute, tick, window = self.start_search(Mock(side_effect=error))
+                with self.assertLogs(level="ERROR") as logs:
+                    compute()
+                self.assertIn("Traceback", logs.output[0])
+                self.assertIn(type(error).__name__, logs.output[0])
+                with patch("pastal.ui.search_dialog.messagebox.showerror") as show_error:
+                    tick()
+                self.assertEqual(show_error.call_args.args, ("Title", shown))
+                window.destroy.assert_called_once()
+
+    def test_failed_preview_drawing_does_not_stop_the_search(self) -> None:
+        control = SearchControl(60)
+        control.best = SimpleNamespace(used_length=1000, utilization=0.5), ()
+        with patch("pastal.ui.search_dialog.SearchControl", return_value=control):
+            app, compute, tick, window = self.start_search(lambda _control: "result")
+        app.draw_workspace.side_effect = KeyError("drawing")
+        with self.assertLogs(level="ERROR"):
+            tick()
+        app.root.after.assert_called_once_with(200, tick)
+        window.destroy.assert_not_called()
+        self.assertFalse(control.stop.is_set())
+        self.assertIsNone(app.search_preview)
+        compute()
+        tick()
+        window.destroy.assert_called_once()
+        app.show_result.assert_called_once_with("result")
+
+    def test_failed_progress_update_closes_and_unlocks_the_search(self) -> None:
+        control = SearchControl(60)
+        with patch("pastal.ui.search_dialog.SearchControl", return_value=control):
+            app, _, tick, window = self.start_search(Mock())
+        app.search_progress.set.side_effect = RuntimeError("widget")
+        with self.assertLogs(level="ERROR"), \
+             patch("pastal.ui.search_dialog.messagebox.showerror") as show_error:
+            tick()
+        window.destroy.assert_called_once()
+        app.root.after.assert_not_called()
+        self.assertIsNone(app.search_window)
+        self.assertEqual(show_error.call_args.args, ("Title", UNEXPECTED_ERROR))
+        self.assertTrue(control.stop.is_set())
+
+    def test_unexpected_callback_errors_are_logged_and_shown_once_at_a_time(self) -> None:
+        app = MarkerApp.__new__(MarkerApp)
+        app.root, app.error_open = Mock(), False
+        error = KeyError("x")
+
+        def nested(*_args: Any, **_kwargs: Any) -> None:
+            app.report_unexpected_error(KeyError, error, None)
+
+        with patch("pastal.ui.app.messagebox.showerror", side_effect=nested) as show_error, \
+             self.assertLogs(level="ERROR") as logs:
+            nested()
+        self.assertEqual(len(logs.output), 2)
+        show_error.assert_called_once()
+        self.assertFalse(app.error_open)
+
+    def test_log_file_is_written_and_unusable_folder_does_not_raise(self) -> None:
+        logger = logging.getLogger()
+        before = logger.handlers[:]
+        with TemporaryDirectory() as temp:
+            blocked = Path(temp) / "file"
+            blocked.write_text("")
+            for folder in (Path(temp) / "logs", blocked):
+                logger.handlers = []
+                try:
+                    with patch("sys.stderr"):
+                        configure_logging(folder)
+                        logging.error("ölçü")
+                finally:
+                    for handler in logger.handlers:
+                        handler.close()
+                    logger.handlers = before[:]
+            self.assertIn("ölçü", (Path(temp) / "logs" / "pastal.log").read_text(encoding="utf-8"))
+
     def test_reference_defaults_apply_only_without_existing_selection(self) -> None:
         settings = {(self.pieces[0].block_name, self.pieces[0].size): (2, 1, 0, "90")}
         pieces, selected = restore_reference_selection(self.pieces, set(), settings)
@@ -208,6 +327,34 @@ class PrototypeTests(unittest.TestCase):
         self.assertIs(app.pieces, self.pieces)
         self.assertIs(app.rul, self.rul)
         show_error.assert_called_once()
+
+    def test_unexpected_dxf_rul_error_is_logged_and_keeps_current_source(self) -> None:
+        app = MarkerApp.__new__(MarkerApp)
+        app.dxf_path, app.rul_path = BASE / "DENEME.DXF", BASE / "DENEME.RUL"
+        app.file_status = Mock()
+        for pieces in (self.pieces, []):  # An empty list is the state at startup.
+            with self.subTest(pieces=len(pieces)):
+                app.pieces = pieces
+                with patch("pastal.ui.source_dialogs.load_dxf_rul", side_effect=KeyError("SAGX1")), \
+                     patch("pastal.ui.source_dialogs.messagebox.showerror") as show_error, \
+                     self.assertLogs(level="ERROR") as logs:
+                    app.load_sources(show_errors=True, dxf_path=Path("other.dxf"), rul_path=Path("other.rul"))
+                self.assertIn("Traceback", logs.output[0])
+                self.assertEqual(show_error.call_args.args[1], UNEXPECTED_ERROR)
+                self.assertIs(app.pieces, pieces)
+                self.assertEqual(app.dxf_path, BASE / "DENEME.DXF")
+
+    def test_plt_inspection_shows_file_errors_and_passes_on_unexpected_ones(self) -> None:
+        app = MarkerApp.__new__(MarkerApp)
+        app.plt_path = BASE / "missing.plt"
+        with patch("pastal.ui.source_dialogs.filedialog.askopenfilename", return_value=str(app.plt_path)), \
+             patch("pastal.ui.source_dialogs.messagebox.showerror") as show_error:
+            app.inspect_plt()
+            show_error.assert_called_once()
+            with patch("pastal.ui.source_dialogs.parse_plt_summary", side_effect=KeyError("x")), \
+                 self.assertRaises(KeyError):
+                app.inspect_plt()
+            show_error.assert_called_once()
 
     def test_choose_dpe_warns_only_when_preview_fallback_is_used(self) -> None:
         marker = SimpleNamespace(pieces=[], width=1500.0, length=1000.0, efficiency=80.0)

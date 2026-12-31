@@ -1,6 +1,7 @@
 from __future__ import annotations
 from typing import Any
 
+import logging
 import math
 from queue import Empty
 from queue import SimpleQueue
@@ -17,6 +18,9 @@ from pastal.placement.search import SearchControl, layout_from_placements, searc
 from pastal.placement.validation import duration_from_minutes
 from pastal.workspace.groups import compound_search
 from pastal.workspace.inventory import inventory_key, rebuild_inventory
+
+UNEXPECTED_ERROR = ("Beklenmeyen bir hata oluştu ve işlem tamamlanamadı.\n\n"
+                    "Ayrıntılar logs/pastal.log dosyasındadır.")
 
 
 class SearchDialogMixin:
@@ -182,39 +186,54 @@ class SearchDialogMixin:
             try:
                 outcome.put((True, work(control)))
             except Exception as exc:
-                outcome.put((False, str(exc)))
+                logging.exception("Yerleşim hesabı başarısız")
+                # The search reports expected failures, such as no valid layout, as ValueError.
+                outcome.put((False, str(exc) if isinstance(exc, ValueError) else UNEXPECTED_ERROR))
+
+        def update_progress() -> None:
+            nonlocal visible_metrics
+            remaining = math.ceil(control.remaining())
+            elapsed = math.floor(time.monotonic() - control.started)
+            if seconds:
+                self.search_progress.set(min(100, (time.monotonic() - control.started) / seconds * 100))
+            labels["elapsed"].config(text=self.clock_text(elapsed))
+            if seconds:
+                labels["remaining"].config(text=self.clock_text(remaining))
+            candidate = control.best
+            if candidate is not None:
+                layout, _ = candidate
+                metrics = f"{layout.used_length / 1000:.3f} m", f"{layout.utilization * 100:.2f}%"
+                if metrics != visible_metrics:
+                    visible_metrics = metrics
+                    labels["length"].config(text=metrics[0])
+                    labels["efficiency"].config(text=metrics[1])
+                    self.search_preview = candidate
+                    try:
+                        self.draw_workspace()
+                    except Exception:  # The preview is optional; keep the search running.
+                        self.search_preview = None
+                        logging.exception("Arama önizlemesi çizilemedi")
+            if control.stop.is_set():
+                stop.state(["disabled"])
+                status.config(text="Arama durduruluyor…")
+            elif seconds and not remaining:
+                status.config(text="Son geçerli yerleşim kontrol ediliyor…")
+            elif seconds:
+                status.config(text=f"Deneme {control.attempts}")
 
         def finish() -> None:
-            nonlocal visible_metrics
             try:
                 ok, value = outcome.get_nowait()
             except Empty:
-                remaining = math.ceil(control.remaining())
-                elapsed = math.floor(time.monotonic() - control.started)
-                if seconds:
-                    self.search_progress.set(min(100, (time.monotonic() - control.started) / seconds * 100))
-                labels["elapsed"].config(text=self.clock_text(elapsed))
-                if seconds:
-                    labels["remaining"].config(text=self.clock_text(remaining))
-                candidate = control.best
-                if candidate is not None:
-                    layout, _ = candidate
-                    metrics = f"{layout.used_length / 1000:.3f} m", f"{layout.utilization * 100:.2f}%"
-                    if metrics != visible_metrics:
-                        visible_metrics = metrics
-                        labels["length"].config(text=metrics[0])
-                        labels["efficiency"].config(text=metrics[1])
-                        self.search_preview = candidate
-                        self.draw_workspace()
-                if control.stop.is_set():
-                    stop.state(["disabled"])
-                    status.config(text="Arama durduruluyor…")
-                elif seconds and not remaining:
-                    status.config(text="Son geçerli yerleşim kontrol ediliyor…")
-                elif seconds:
-                    status.config(text=f"Deneme {control.attempts}")
-                self.root.after(200, finish)
-                return
+                try:
+                    update_progress()
+                except Exception:
+                    logging.exception("Arama penceresi güncellenemedi")
+                    control.stop.set()
+                    ok, value = False, UNEXPECTED_ERROR
+                else:
+                    self.root.after(200, finish)
+                    return
             progress.destroy()
             self.footer_progress.stop()
             self.footer_progress.pack_forget()

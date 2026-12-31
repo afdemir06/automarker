@@ -22,6 +22,12 @@ Bu kayıt, 29 Kasım 2026 tarihinde diskteki çalışma ağacına göre güncell
 - `[NOT YET IMPLEMENTED]` `.pt` proje kaydı, şablondaki diğer CAD/plotter aktarımları, PDF ve yazdırma, geri al/ileri al, masada envanteri değiştirerek aynalama, hizalama ve yeni büyük/küçük toplu yerleştirme komutları. Bu komutlar ilgili menülerde veya araç şeridinde pasiftir.
 - Bu geçişte 52 birim testi ve Tk 9.0.4 GUI kontrolü geçti. GUI kontrolü beden filtresi, karttan ekleme, açı izinleri, sürükleme, kilitli grup iadesi, taslak ve süreli yerleşim, kumaş sınırı doğrulaması ve SVG kaydını kapsadı. Python ve `run_windows.bat` üzerinden örnek öz denetim 17 kopyalı, çakışmasız düzen üretti. `[VERIFICATION REQUIRED]` HTML taslağına karşı görsel kabul.
 
+## 31 Aralık 2026 · Beklenmeyen hatalar ve log
+
+- Tkinter olaylarından ve arama iş parçacığından gelen beklenmeyen hatalar loglanır ve kullanıcıya bildirilir. Önizleme çizim hatası aramayı durdurmaz; diğer ilerleme hataları arama penceresini kilitli bırakmadan kapatır. Davranış [mimari belgede](architecture.md#beklenmeyen-hatalar-ve-log), dosya kodlaması hataları [dosya biçimlerinde](file_formats.md) anlatılır.
+- DXF/RUL yüklemesindeki beklenmeyen hatalar da loglanır; PLT incelemesinde yalnız dosya erişim hataları yerinde gösterilir.
+- 65 birim testi, Tk 9.0.4 GUI kontrolü ve `--check` geçti. Bozuk SVG/DPE ile enjekte edilen arama hataları gerçek pencerede ileti kutuları kaydedilerek denendi; kutuların görünümü elle doğrulanmadı.
+
 ## 27 Aralık 2026 · Bozuk DXF sayıları
 
 - DXF okuyucudaki sayısal alan hataları `KeyError`, `ValueError` veya `OverflowError` yerine blok ve alan bilgisi taşıyan `ParseError` olarak iletilir. Ayrıntı ve sınırlar [dosya biçimleri](file_formats.md#dxf-ve-rul) içinde.
@@ -40,7 +46,7 @@ Bu kayıt, 29 Kasım 2026 tarihinde diskteki çalışma ağacına göre güncell
 
 | Kontrol | Bu incelemedeki sonuç | Sınır |
 | --- | --- | --- |
-| `python -m unittest discover -s tests -q` | 57 test geçti. | Örnek dosyalar ve kodla tanımlanmış durumlar kapsamındadır. |
+| `python -m unittest discover -s tests -q` | 65 test geçti. | Örnek dosyalar ve kodla tanımlanmış durumlar kapsamındadır. |
 | `python -m tools.check_gui` | `Tk 9.0.4: GUI OK`. | Otomatik GUI etkileşimi; gerçek kullanıcı ve görsel kabul testi değildir. |
 | `python assyst_marker_prototype.py --check` | 12 DXF parçası, 337 RUL kuralı, 17 kopyalı çakışmasız düzen. | 313 dış köşenin 297'si eşleşti, 16'sı eşleşmedi. |
 | `run_windows.bat --check` | Aynı öz denetim bu cihazda `python` geri dönüşüyle geçti. | Hedef Windows cihazda ayrıca doğrulanmadı. |
@@ -56,12 +62,12 @@ Bu kayıt, 29 Kasım 2026 tarihinde diskteki çalışma ağacına göre güncell
 - `[NOT YET IMPLEMENTED]` RUL deltalarıyla beden serilemesi; yalnız numune beden geometrisi yerleştirilir.
 - `[NOT YET IMPLEMENTED]` DXF bulge/yay konturu işleme ve Assyst'e üretim dosyası geri aktarımı.
 - `[NOT YET IMPLEMENTED]` Veritabanı, HTTP API, kullanıcı hesabı, kalıcı düzen kaydı, kurulum paketi ve otomatik dağıtım hattı.
-- `[NOT YET IMPLEMENTED]` Yapılandırılmış tanılama/loglama ve CI. Bunlar kabul edilmiş uygulama görevi olarak işaretlenmemiştir.
+- `[NOT YET IMPLEMENTED]` Yapılandırılmış (alanlara ayrılmış) tanılama kaydı ve CI. Bunlar kabul edilmiş uygulama görevi olarak işaretlenmemiştir.
 
 ## Bakım riski ve teknik borç gözlemleri
 
 - `MarkerApp` mixin'leri çok sayıda ortak, değişebilir alana dayanır; davranışın sınırı her zaman tek modülde görünmez.
-- Bazı dosya ve arama sınırlarında genel `Exception` yakalanır; nedenin izlenmesi güçleşebilir.
+- `load_sources` ve arama sınırlarında genel `Exception` yakalanır. Beklenmeyen türler loglanır; `ValueError` olarak çıkan bir kod kusuru aramada beklenen sonuç gibi gösterilir.
 - Dosya okuyucular desteklenen örnek yapılara özeldir. Güvenilir yerel dosya kapsamı dışındaki davranış için güvenlik incelemesi yapılmamıştır.
 - Testler güçlü bir örnek regresyon temeli sağlar; genel Assyst uyumluluğu veya küresel en iyi yerleşim kanıtı değildir.
 
